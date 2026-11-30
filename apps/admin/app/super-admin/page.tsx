@@ -44,6 +44,7 @@ const tdClass = 'border-b border-white/5 py-2 pr-4 align-top';
 
 function SectionShell({
   id,
+  visible = true,
   title,
   subtitle,
   error,
@@ -52,6 +53,7 @@ function SectionShell({
   children,
 }: {
   id?: string;
+  visible?: boolean;
   title: string;
   subtitle?: string;
   error: string | null;
@@ -59,6 +61,7 @@ function SectionShell({
   emptyLabel?: string;
   children: ReactNode;
 }) {
+  if (!visible) return null;
   return (
     <section id={id} className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-6">
       <h2 className="text-xl font-medium">{title}</h2>
@@ -77,16 +80,16 @@ function SectionShell({
 }
 
 const platformSections = [
-  { href: '#organizations', label: 'Organizations' },
-  { href: '#billing-plans', label: 'Billing plans' },
-  { href: '#coupons', label: 'Coupons' },
-  { href: '#subscriptions', label: 'Subscriptions' },
-  { href: '#invoices', label: 'Invoices' },
-  { href: '#revenue', label: 'Revenue' },
-  { href: '#audit-logs', label: 'Audit logs' },
+  { section: 'organizations', label: 'Organizations' },
+  { section: 'billing-plans', label: 'Billing plans' },
+  { section: 'coupons', label: 'Coupons' },
+  { section: 'subscriptions', label: 'Subscriptions' },
+  { section: 'invoices', label: 'Invoices' },
+  { section: 'revenue', label: 'Revenue' },
+  { section: 'audit-logs', label: 'Audit logs' },
 ];
 
-function PlatformSidebar() {
+function PlatformSidebar({ selected }: { selected: string }) {
   return (
     <aside
       aria-label="Platform navigation"
@@ -100,14 +103,20 @@ function PlatformSidebar() {
         Manage
       </p>
       <nav className="mt-3 space-y-1">
+        <Link
+          href="/super-admin?section=overview"
+          className={`flex min-h-11 items-center rounded-xl px-3 text-sm transition hover:bg-white/5 hover:text-accent ${selected === 'overview' ? 'bg-accent/10 text-accent' : 'text-slate-300'}`}
+        >
+          Overview
+        </Link>
         {platformSections.map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            className="flex min-h-11 items-center rounded-xl px-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+          <Link
+            key={item.section}
+            href={`/super-admin?section=${item.section}`}
+            className={`flex min-h-11 items-center rounded-xl px-3 text-sm transition hover:bg-white/5 hover:text-accent ${selected === item.section ? 'bg-accent/10 text-accent' : 'text-slate-300'}`}
           >
             {item.label}
-          </a>
+          </Link>
         ))}
       </nav>
       <div className="mt-8 border-t border-white/10 pt-5">
@@ -127,7 +136,15 @@ function PlatformSidebar() {
   );
 }
 
-export default async function SuperAdminPage() {
+export default async function SuperAdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const requestedSection = Array.isArray(params.section) ? params.section[0] : params.section;
+  const validSections = new Set(['overview', ...platformSections.map((item) => item.section)]);
+  const selected = requestedSection && validSections.has(requestedSection) ? requestedSection : 'overview';
   const api = await platformApi();
   const [organizations, plans, coupons, subscriptions, invoices, revenue, auditLogs] =
     await Promise.all([
@@ -183,7 +200,7 @@ export default async function SuperAdminPage() {
   if (needsPlatformSignIn) {
     return (
       <main className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 min-[480px]:grid-cols-[168px_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[220px_minmax(0,1fr)]">
-        <PlatformSidebar />
+        <PlatformSidebar selected={selected} />
         <div>
         {header}
         <section
@@ -214,7 +231,7 @@ export default async function SuperAdminPage() {
 
   return (
     <main className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 min-[480px]:grid-cols-[168px_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[220px_minmax(0,1fr)]">
-      <PlatformSidebar />
+      <PlatformSidebar selected={selected} />
       <div>
         {header}
 
@@ -225,7 +242,7 @@ export default async function SuperAdminPage() {
         </p>
       ) : null}
 
-      <section aria-label="Platform at a glance" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {selected === 'overview' ? <section aria-label="Platform at a glance" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Organizations', value: String(organizations.data?.length ?? '—') },
           {
@@ -243,11 +260,12 @@ export default async function SuperAdminPage() {
             <p className="mt-2 text-2xl font-semibold text-accent">{card.value}</p>
           </article>
         ))}
-      </section>
+      </section> : null}
 
       <div className="mt-6 space-y-6">
         <SectionShell
           id="organizations"
+          visible={selected === 'organizations'}
           title="Organizations"
           subtitle="Search tenants, check subscription status and spot accounts that need attention."
           error={organizations.error}
@@ -261,7 +279,7 @@ export default async function SuperAdminPage() {
           ) : null}
         </SectionShell>
 
-        <SectionShell id="billing-plans" title="Billing plans" error={plans.error}>
+        <SectionShell id="billing-plans" visible={selected === 'billing-plans'} title="Billing plans" error={plans.error}>
           <PlanCreateForm />
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
@@ -306,7 +324,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="coupons" title="Coupons" error={coupons.error}>
+        <SectionShell id="coupons" visible={selected === 'coupons'} title="Coupons" error={coupons.error}>
           <CouponCreateForm />
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
@@ -352,7 +370,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="subscriptions" title="Subscriptions" error={subscriptions.error}>
+        <SectionShell id="subscriptions" visible={selected === 'subscriptions'} title="Subscriptions" error={subscriptions.error}>
           <SubscriptionCreateForm
             organizations={(organizations.data ?? []).map((item) => ({ id: item.id, name: item.name }))}
             plans={(plans.data ?? []).map((item) => ({ id: item.id, name: item.name }))}
@@ -394,7 +412,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="invoices" title="Invoices" error={invoices.error} empty={invoices.data?.length === 0}>
+        <SectionShell id="invoices" visible={selected === 'invoices'} title="Invoices" error={invoices.error} empty={invoices.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -431,7 +449,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="revenue" title="Revenue" error={revenue.error}>
+        <SectionShell id="revenue" visible={selected === 'revenue'} title="Revenue" error={revenue.error}>
           {revenue.data ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -452,7 +470,7 @@ export default async function SuperAdminPage() {
           ) : null}
         </SectionShell>
 
-        <SectionShell id="audit-logs" title="Audit logs" error={auditLogs.error} empty={auditLogs.data?.length === 0}>
+        <SectionShell id="audit-logs" visible={selected === 'audit-logs'} title="Audit logs" error={auditLogs.error} empty={auditLogs.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>

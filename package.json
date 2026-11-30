@@ -43,9 +43,9 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
-    "eslint": "^9.19.0",
+    "eslint": "^10.15.0",
     "globals": "^15.14.0",
-    "typescript": "^5.7.3",
+    "typescript": "^7.0.2",
     "typescript-eslint": "^8.22.0"
   },
   "//": "Prisma 6 pins effect 3.21.0 and deepmerge-ts 7.1.5 inside the CLI-only @prisma/config package. The advisory code paths (Schema.TemplateLiteral ReDoS and recursive-merge stack exhaustion) are not reachable from this application's generated Prisma Client at runtime, so these are documented false positives in the build-time config loader. Patched transitive versions are forced below while app runtime dependencies stay unchanged.",

@@ -137,7 +137,8 @@ monitoring and the ClamAV sidecar are in place. Final results are in
 `docs/security/AUDIT_EVIDENCE.md`; operator procedures are in `docs/runbooks/`. A real
 `pg_dump`/`pg_restore` drill into a clean database passed locally. Gates that require a production
 rollout — India data residency evidence, TLS activation and ClamAV EICAR scan — remain
-`PENDING DEPLOYMENT`.
+`PENDING DEPLOYMENT`. A prioritised follow-up backlog is in
+`docs/development/IMPROVEMENT_SUGGESTIONS.md`.
 
 Custom domains are deferred in favour of slug-based subdomains, and billing stays INR-only on a
 platform Razorpay account; local development falls back to a mock checkout when Razorpay

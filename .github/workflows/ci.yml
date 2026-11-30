@@ -72,9 +72,6 @@ jobs:
           pnpm prisma:validate
           pnpm prisma:generate
 
-      - name: Lint, typecheck and unit tests
-        run: pnpm check
-
       - name: Bootstrap database roles
         run: sh infrastructure/docker/postgres/init/01-app-role.sh
 
@@ -83,6 +80,11 @@ jobs:
 
       - name: Verify tenant isolation constraints and RLS behaviour
         run: pnpm db:verify
+
+      # Integration specs under `pnpm check` connect with the runtime roles and
+      # assert migrated constraints/triggers, so the database must be ready first.
+      - name: Lint, typecheck and unit tests
+        run: pnpm check
 
       - name: Build applications
         env:

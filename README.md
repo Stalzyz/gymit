@@ -67,6 +67,7 @@ adds redirects so the documented paths resolve without duplicating authorization
 | `/login` | `/login` | Staff sign-in; role is resolved by the API after authentication |
 | `/register`, `/forgot-password`, `/reset-password` | same paths | Backend-connected forms, paused while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
 | `/verify-otp` | `/verify-otp` | Reserved informational page; no OTP API exists yet |
+| `/preview` | `/preview` | Public read-only UI preview; no session, no API calls, no tenant data |
 | `/super-admin/login`, `/super-admin/mfa` | same paths | Platform sign-in and MFA enrollment |
 | `/super-admin/dashboard` | `/super-admin` | Redirect alias |
 | `/app`, `/app/*`, `/workspace`, `/workspace/*` | `/`, `/*` | Redirect aliases into the permission-scoped admin dashboard |

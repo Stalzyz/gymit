@@ -115,10 +115,10 @@ export function AuthFlowPaused({
         {note ? <p className="mt-4 text-xs text-amber-100/60">{note}</p> : null}
         <div className="mt-5 flex flex-wrap gap-3">
           <Link
-            href="/login"
+            href="/preview"
             className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90"
           >
-            Staff sign-in
+            Preview dashboard
           </Link>
           {alternateHref !== '/login' ? (
             <Link
@@ -128,6 +128,12 @@ export function AuthFlowPaused({
               {alternateLabel}
             </Link>
           ) : null}
+          <Link
+            href="/"
+            className="rounded-full border border-white/20 px-5 py-2.5 text-sm hover:border-accent hover:text-accent"
+          >
+            Operations overview
+          </Link>
         </div>
       </section>
     </AuthShell>
@@ -159,10 +165,10 @@ export function PasswordLoginPaused({
       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
-          href="/"
+          href="/preview"
           className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90"
         >
-          Open dashboard
+          Preview dashboard
         </Link>
         <Link
           href={alternateHref}
@@ -170,10 +176,16 @@ export function PasswordLoginPaused({
         >
           {alternateLabel}
         </Link>
+        <Link
+          href="/"
+          className="rounded-full border border-white/20 px-5 py-2.5 text-sm hover:border-accent hover:text-accent"
+        >
+          Operations overview
+        </Link>
       </div>
       <p className="mt-3 text-xs text-amber-100/60">
-        If you do not have an active session, the dashboard returns you here with no credentials
-        asked for.
+        The preview is read-only and shows no tenant data. Without an active session, protected
+        dashboard routes return you here without asking for credentials.
       </p>
     </section>
   );

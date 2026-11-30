@@ -1,0 +1,95 @@
+import Link from 'next/link';
+
+const METRICS = [
+  { label: 'Active members', value: '—', hint: 'Loaded after sign-in' },
+  { label: 'Check-ins today', value: '—', hint: 'Loaded after sign-in' },
+  { label: 'Active trainers', value: '—', hint: 'Loaded after sign-in' },
+  { label: 'Monthly revenue', value: '—', hint: 'Loaded after sign-in' },
+];
+
+const PANELS = [
+  {
+    title: 'Members',
+    description: 'Search, profile, medical notes and membership history.',
+    empty: 'No member records are loaded in preview.',
+  },
+  {
+    title: 'Attendance',
+    description: 'Check-ins, devices and who is currently inside.',
+    empty: 'No attendance records are loaded in preview.',
+  },
+  {
+    title: 'Fitness',
+    description: 'Trainers, classes, workout plans and diet plans.',
+    empty: 'No fitness records are loaded in preview.',
+  },
+  {
+    title: 'Automation',
+    description: 'Workflows, schedules and execution history.',
+    empty: 'No automation records are loaded in preview.',
+  },
+];
+
+const AFTER_SIGN_IN = [
+  { href: '/login?next=%2Fmembers', label: 'Open Members', description: 'Requires a staff session' },
+  { href: '/login?next=%2Fattendance', label: 'Open Attendance', description: 'Requires a staff session' },
+  { href: '/login?next=%2Ffitness%2Ftrainers', label: 'Open Trainers', description: 'Requires a staff session' },
+  { href: '/super-admin/login', label: 'Platform console', description: 'Separate Super Admin sign-in' },
+];
+
+export const dynamic = 'force-dynamic';
+
+export default function PreviewPage() {
+  return (
+    <div className="space-y-6 pb-10">
+      <section aria-label="Preview metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {METRICS.map((metric) => (
+          <article key={metric.label} className="rounded-2xl border border-white/10 bg-panel p-4">
+            <p className="text-xs uppercase tracking-wider text-slate-500">{metric.label}</p>
+            <p className="mt-2 text-2xl font-semibold text-slate-300">{metric.value}</p>
+            <p className="mt-1 text-[11px] text-slate-600">{metric.hint}</p>
+          </article>
+        ))}
+      </section>
+
+      <section aria-label="Preview sections" className="grid gap-4 lg:grid-cols-2">
+        {PANELS.map((panel) => (
+          <article key={panel.title} className="rounded-2xl border border-white/10 bg-panel p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-medium">{panel.title}</h2>
+                <p className="mt-1 text-sm text-slate-400">{panel.description}</p>
+              </div>
+              <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-500">
+                Preview
+              </span>
+            </div>
+            <div className="mt-5 rounded-xl border border-dashed border-white/10 bg-surface/40 px-4 py-8 text-center">
+              <p className="text-sm text-slate-500">{panel.empty}</p>
+              <p className="mt-1 text-xs text-slate-600">Sign in to load real, organization-scoped data.</p>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="rounded-2xl border border-white/10 bg-panel p-5">
+        <h2 className="text-lg font-medium">Available after sign-in</h2>
+        <p className="mt-1 text-sm text-slate-400">
+          These links return to the normal sign-in flow. No session or data is created by the preview.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {AFTER_SIGN_IN.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="rounded-xl border border-white/10 px-4 py-3 transition hover:border-accent"
+            >
+              <p className="text-sm font-medium text-slate-200">{item.label}</p>
+              <p className="mt-1 text-xs text-slate-500">{item.description}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -11,6 +11,7 @@ const PUBLIC_PREFIXES = [
   '/forgot-password',
   '/reset-password',
   '/verify-otp',
+  '/preview',
   '/api/',
   '/super-admin',
   '/member',

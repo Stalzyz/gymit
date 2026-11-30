@@ -47,6 +47,9 @@ jobs:
       MAILPIT_WEB: http://127.0.0.1:8025
       API_BASE_URL: http://localhost:3001
       WEB_BASE_URL: http://localhost:3000
+      # Integration specs intentionally exercise password endpoints; the
+      # application default stays fail-closed until production sign-off.
+      AUTH_PASSWORD_LOGIN_ENABLED: "true"
       PORT: 3001
       APP_COOKIE_DOMAIN: localhost
       SESSION_SECRET: ci-session-secret-at-least-16-chars

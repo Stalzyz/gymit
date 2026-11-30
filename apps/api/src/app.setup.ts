@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import type { ValidationError } from 'class-validator';
 import { AuthGuard } from './platform/access-control/auth.guard';
 import { CsrfGuard } from './platform/access-control/csrf.guard';
+import { PasswordLoginGuard } from './platform/access-control/password-login.guard';
 import { PlatformGuard } from './platform/access-control/platform.guard';
 import {
   PermissionGuard,
@@ -49,8 +50,11 @@ export function configureApp(app: INestApplication): AppConfigService {
   );
   app.useGlobalInterceptors(app.get(RequestIdInterceptor), app.get(MetricsInterceptor));
   app.useGlobalFilters(app.get(AllExceptionsFilter));
-  // Guard order is deliberate: auth → CSRF → tenant → subscription → permission → platform.
+  // Guard order is deliberate: password gate → auth → CSRF → tenant →
+  // subscription → permission → platform. The gate runs first so a paused
+  // password route never reaches credential verification.
   app.useGlobalGuards(
+    app.get(PasswordLoginGuard),
     app.get(AuthGuard),
     app.get(CsrfGuard),
     app.get(TenantGuard),

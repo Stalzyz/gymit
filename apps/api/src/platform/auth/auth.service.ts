@@ -5,6 +5,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { assertPasswordLoginEnabled } from '../access-control/password-login.guard';
 import { randomUUID } from 'node:crypto';
 import { AppConfigService } from '../config/config.service';
 import { PrismaService } from '../database/prisma.service';
@@ -212,6 +213,7 @@ export class AuthService {
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<{ accepted: true }> {
+    assertPasswordLoginEnabled(this.config);
     const email = normalizeEmail(dto.email);
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {

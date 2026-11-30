@@ -13,6 +13,7 @@ import { AppModule } from '../../app.module';
 import {
   ALLOW_ANONYMOUS_KEY,
   AUTH_ONLY_KEY,
+  PASSWORD_LOGIN_KEY,
   PLATFORM_PERMISSIONS_KEY,
   PUBLIC_KEY,
   TENANT_PERMISSIONS_KEY,
@@ -39,6 +40,7 @@ type Route = {
   path: string;
   permissions: string[] | undefined;
   allowed: boolean;
+  passwordGated: boolean;
 };
 
 describe('route permission/decorator metadata coverage', () => {
@@ -84,6 +86,8 @@ describe('route permission/decorator metadata coverage', () => {
               path: `${String(Reflect.getMetadata(PATH_METADATA, controller) ?? '')}/${String(Reflect.getMetadata(PATH_METADATA, handler) ?? '')}`,
               permissions,
               allowed,
+              passwordGated:
+                reflector.getAllAndOverride<boolean>(PASSWORD_LOGIN_KEY, targets) === true,
             },
           ];
         });
@@ -115,5 +119,25 @@ describe('route permission/decorator metadata coverage', () => {
       .filter((route) => route.permissions !== undefined && route.permissions.length === 0)
       .map((route) => `${route.controller}.${route.methodName}`);
     expect(empty).toEqual([]);
+  });
+
+  it('gates every password-bearing route with explicit metadata', () => {
+    const normalize = (path: string): string => path.replace(/^\/+/, '').replace(/\/+$/, '');
+    const passwordPaths = [
+      'auth/register',
+      'auth/login',
+      'auth/forgot-password',
+      'auth/reset-password',
+      'invitations',
+      'invitations/accept',
+      'super-admin/login',
+      'member/auth/login',
+      'member-invitations',
+      'member-invitations/accept',
+    ];
+    const missing = passwordPaths.filter(
+      (path) => !routes.some((route) => normalize(route.path) === path && route.passwordGated),
+    );
+    expect(missing).toEqual([]);
   });
 });

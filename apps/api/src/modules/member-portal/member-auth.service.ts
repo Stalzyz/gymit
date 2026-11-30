@@ -20,6 +20,7 @@ import { PrismaService } from '../../platform/database/prisma.service';
 import { RedisService } from '../../platform/cache/redis.service';
 import { withTenantTransaction } from '../../platform/database/tenant-transaction';
 import { TenantContextService } from '../../platform/tenant/tenant-context.service';
+import { assertPasswordLoginEnabled } from '../../platform/access-control/password-login.guard';
 import type {
   AcceptMemberInvitationDto,
   CreateMemberInvitationDto,
@@ -83,6 +84,7 @@ export class MemberAuthService {
 
   /** Staff-only: links an existing member row to a fresh portal identity. */
   async invite(context: TenantContext, dto: CreateMemberInvitationDto): Promise<unknown> {
+    assertPasswordLoginEnabled(this.config);
     const token = randomToken();
     const tokenHashValue = tokenHash(token);
     const expiresAt = new Date(Date.now() + INVITATION_TTL_SECONDS * 1000);

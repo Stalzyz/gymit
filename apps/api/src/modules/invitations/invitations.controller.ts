@@ -2,6 +2,7 @@ import { Body, Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
   AllowAnonymous,
+  RequirePasswordLogin,
   RequirePermissions,
 } from '../../platform/access-control/access-control.decorators';
 import { CookieService } from '../../platform/auth/cookie.service';
@@ -18,12 +19,14 @@ export class InvitationsController {
 
   @Post()
   @RequirePermissions('staff.manage')
+  @RequirePasswordLogin()
   create(@Req() request: Request, @Body() dto: CreateInvitationDto): Promise<unknown> {
     return this.invitations.create(requireTenant(request), dto);
   }
 
   @Post('accept')
   @AllowAnonymous()
+  @RequirePasswordLogin()
   async accept(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

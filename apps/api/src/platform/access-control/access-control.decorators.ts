@@ -10,6 +10,7 @@ export const ENTITLEMENT_KEY = 'gym:entitlement';
 export const LIMIT_KEY = 'gym:limit';
 export const ALLOW_INACTIVE_KEY = 'gym:allow-inactive';
 export const PLATFORM_MFA_EXEMPT_KEY = 'gym:platform-mfa-exempt';
+export const PASSWORD_LOGIN_KEY = 'gym:password-login';
 
 /** No auth/session/CSRF. Health checks only. */
 export const Public = () => SetMetadata(PUBLIC_KEY, true);
@@ -40,3 +41,9 @@ export const AllowWhenSubscriptionInactive = () => SetMetadata(ALLOW_INACTIVE_KE
 
 /** MFA enrollment endpoints must be reachable before MFA is enabled. */
 export const AllowPlatformWithoutMfa = () => SetMetadata(PLATFORM_MFA_EXEMPT_KEY, true);
+
+/**
+ * Marks a route that accepts or sends a password. The global guard blocks these
+ * routes until the production-ready flag is enabled.
+ */
+export const RequirePasswordLogin = () => SetMetadata(PASSWORD_LOGIN_KEY, true);

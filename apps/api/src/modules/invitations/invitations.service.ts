@@ -17,6 +17,7 @@ import { PasswordService } from '../../platform/auth/password.service';
 import { SessionService, type IssuedTokens } from '../../platform/auth/session.service';
 import { MailService } from '../../platform/mail/mail.service';
 import { AuditService } from '../../platform/audit/audit.service';
+import { assertPasswordLoginEnabled } from '../../platform/access-control/password-login.guard';
 import type { AcceptInvitationDto, CreateInvitationDto } from './invitations.dto';
 
 const INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -42,6 +43,7 @@ export class InvitationsService {
   ) {}
 
   async create(context: TenantContext, dto: CreateInvitationDto): Promise<unknown> {
+    assertPasswordLoginEnabled(this.config);
     const email = normalizeEmail(dto.email);
     const invitationId = randomUUID();
     const token = randomToken();

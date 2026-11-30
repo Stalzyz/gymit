@@ -50,6 +50,12 @@ cp .env.grafana.example .env.grafana
 App containers receive `.env.production`; Grafana receives only `.env.grafana`. Both files are
 optional at Compose parse time so local development still works without them.
 
+Password sign-in is fail-closed: keep `AUTH_PASSWORD_LOGIN_ENABLED=false` for the initial rollout.
+The API guard rejects staff, super-admin, member and invitation password routes before credentials
+are checked, while refresh, logout and `me` keep working so sessions can be cleaned up. The three
+UI sign-in and invitation screens show a paused state from the same flag. Flip the flag to `true` only
+in the approved go-live change after the Phase 9 gates and deployment evidence are signed off.
+
 ## 2. Edge/TLS preparation
 
 1. The committed TLS example targets `gymit.grekam.in` (staff/admin) and

@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import {
   AllowAnonymous,
   AllowPlatformWithoutMfa,
+  RequirePasswordLogin,
   RequirePlatformPermissions,
 } from '../access-control/access-control.decorators';
 import { CookieService } from '../auth/cookie.service';
@@ -40,6 +41,7 @@ export class PlatformController {
   @Post('login')
   @HttpCode(200)
   @AllowAnonymous()
+  @RequirePasswordLogin()
   async login(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

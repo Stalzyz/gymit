@@ -10,7 +10,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AllowAnonymous } from '../../platform/access-control/access-control.decorators';
+import {
+  AllowAnonymous,
+  RequirePasswordLogin,
+} from '../../platform/access-control/access-control.decorators';
 import { MemberGuard } from '../../platform/access-control/member.guard';
 import {
   MEMBER_ACCESS_COOKIE,
@@ -30,6 +33,7 @@ export class MemberAuthController {
   @Post('login')
   @AllowAnonymous()
   @HttpCode(200)
+  @RequirePasswordLogin()
   async login(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,

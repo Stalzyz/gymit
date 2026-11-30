@@ -12,6 +12,7 @@ import type { Request, Response } from 'express';
 import {
   AllowAnonymous,
   AuthOnly,
+  RequirePasswordLogin,
 } from '../access-control/access-control.decorators';
 import { requireSession } from '../tenant/tenant-context.service';
 import { ACCESS_COOKIE, CookieService, REFRESH_COOKIE } from './cookie.service';
@@ -35,6 +36,7 @@ export class AuthController {
 
   @Post('register')
   @AllowAnonymous()
+  @RequirePasswordLogin()
   async register(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -48,6 +50,7 @@ export class AuthController {
   @Post('login')
   @HttpCode(200)
   @AllowAnonymous()
+  @RequirePasswordLogin()
   async login(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -129,6 +132,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(200)
   @AllowAnonymous()
+  @RequirePasswordLogin()
   forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ accepted: true }> {
     return this.auth.forgotPassword(dto);
   }
@@ -136,6 +140,7 @@ export class AuthController {
   @Post('reset-password')
   @HttpCode(200)
   @AllowAnonymous()
+  @RequirePasswordLogin()
   resetPassword(@Body() dto: ResetPasswordDto): Promise<{ accepted: true }> {
     return this.auth.resetPassword(dto);
   }

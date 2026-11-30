@@ -5,6 +5,11 @@ const optionalSecret = z.preprocess(
   (value) => (value === '' || value === undefined ? undefined : value),
   z.string().min(1).optional(),
 );
+/** Boolean env flags must fail closed: only explicit true/1 enables a feature. */
+const booleanFlag = z
+  .enum(['true', 'false', '1', '0'])
+  .default('false')
+  .transform((value) => value === 'true' || value === '1');
 
 /** Fail-fast configuration contract. Every app parses this at boot. */
 export const envSchema = z.object({
@@ -34,6 +39,8 @@ export const envSchema = z.object({
   WHATSAPP_API_BASE_URL: nonEmpty.default('https://graph.facebook.com/v21.0'),
   /** `mock` is the local default; production must explicitly opt into `live`. */
   WHATSAPP_PROVIDER_MODE: z.enum(['mock', 'live']).default('mock'),
+  /** Password sign-in stays paused until production readiness is explicitly signed off. */
+  AUTH_PASSWORD_LOGIN_ENABLED: booleanFlag,
   /** Member portal check-in QR lifetime. Short by default; smokes may shorten it further. */
   MEMBER_QR_TTL_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   /** Signed provider-to-app email events; webhook fails closed without it. */

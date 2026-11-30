@@ -7,11 +7,13 @@ import { AuthGuard } from './auth.guard';
 import { CsrfGuard } from './csrf.guard';
 import { MemberGuard } from './member.guard';
 import { PermissionGuard, SubscriptionGuard, TenantGuard } from './tenant.guard';
+import { PasswordLoginGuard } from './password-login.guard';
 import { PlatformGuard } from './platform.guard';
 
 @Module({
   imports: [AuditModule, AuthModule, PlatformModule, TenantModule],
   providers: [
+    PasswordLoginGuard,
     AuthGuard,
     CsrfGuard,
     MemberGuard,
@@ -21,6 +23,7 @@ import { PlatformGuard } from './platform.guard';
     PlatformGuard,
   ],
   exports: [
+    PasswordLoginGuard,
     AuthGuard,
     CsrfGuard,
     MemberGuard,

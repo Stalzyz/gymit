@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { StaffLoginForm } from './login-form';
+import { passwordLoginEnabled } from '../../lib/auth-availability';
 import { getStaffSession, safeNext } from '../../lib/staff-session';
 
 export const dynamic = 'force-dynamic';
@@ -13,5 +14,5 @@ export default async function LoginPage({
   const next = safeNext(params.next);
   if (await getStaffSession()) redirect(next);
 
-  return <StaffLoginForm next={next} />;
+  return <StaffLoginForm next={next} passwordLoginEnabled={passwordLoginEnabled()} />;
 }

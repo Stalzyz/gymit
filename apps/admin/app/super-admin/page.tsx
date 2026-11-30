@@ -1,12 +1,9 @@
-import {
-  ApiError,
-  type BillingMoney,
-  type OrganizationBillingSummary,
-} from '@gym-saas/api-client';
+import { ApiError, type BillingMoney } from '@gym-saas/api-client';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { messageOf } from '../../lib/api';
 import { platformApi } from '../../lib/platform-api';
+import OrganizationTable from './organization-table';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +40,7 @@ const thClass = 'border-b border-white/10 pb-2 pr-4 font-medium text-slate-400';
 const tdClass = 'border-b border-white/5 py-2 pr-4 align-top';
 
 function SectionShell({
+  id,
   title,
   subtitle,
   error,
@@ -50,6 +48,7 @@ function SectionShell({
   emptyLabel = 'No records returned by the API.',
   children,
 }: {
+  id?: string;
   title: string;
   subtitle?: string;
   error: string | null;
@@ -58,7 +57,7 @@ function SectionShell({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-white/10 bg-panel p-6">
+    <section id={id} className="scroll-mt-24 rounded-2xl border border-white/10 bg-panel p-6">
       <h2 className="text-xl font-medium">{title}</h2>
       {subtitle ? <p className="mt-1 text-sm text-slate-400">{subtitle}</p> : null}
       {error ? (
@@ -74,12 +73,6 @@ function SectionShell({
   );
 }
 
-const organizationSubscription = (organization: OrganizationBillingSummary): string => {
-  const subscription = organization.subscription;
-  if (!subscription) return 'None';
-  return `${subscription.status} · ${subscription.plan.name} · ends ${formatDate(subscription.currentPeriodEnd)}`;
-};
-
 export default async function SuperAdminPage() {
   const api = await platformApi();
   const [organizations, plans, coupons, subscriptions, invoices, revenue, auditLogs] =
@@ -93,70 +86,146 @@ export default async function SuperAdminPage() {
       load(() => api.platform.auditLogs()),
     ]);
 
-  return (
-    <main className="mx-auto max-w-6xl px-6 py-10">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm uppercase tracking-[0.2em] text-accent">Gym SaaS · Platform</p>
-          <h1 className="mt-2 text-3xl font-semibold">Super Admin</h1>
-          <p className="mt-2 text-sm text-slate-400">
-            SaaS administration and billing, read from the platform API with the forwarded session.
-          </p>
-        </div>
-        <nav className="flex flex-wrap gap-3 text-sm">
-          <Link href="/" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
-            Operations dashboard
-          </Link>
-          <Link href="/super-admin/login" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
-            Sign in
-          </Link>
-          <Link href="/super-admin/mfa" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
-            MFA setup
-          </Link>
-        </nav>
-      </header>
+  const unavailable = [
+    { label: 'Organizations', result: organizations },
+    { label: 'Plans', result: plans },
+    { label: 'Coupons', result: coupons },
+    { label: 'Subscriptions', result: subscriptions },
+    { label: 'Invoices', result: invoices },
+    { label: 'Revenue', result: revenue },
+    { label: 'Audit logs', result: auditLogs },
+  ]
+    .filter((entry) => entry.result.error !== null)
+    .map((entry) => entry.label);
 
-      <div className="mt-8 space-y-8">
+  const needsPlatformSignIn = [
+    organizations,
+    plans,
+    coupons,
+    subscriptions,
+    invoices,
+    revenue,
+    auditLogs,
+  ].every((result) => result.error?.startsWith('UNAUTHENTICATED:') === true);
+
+  const header = (
+    <header className="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p className="text-sm uppercase tracking-[0.2em] text-accent">Gym SaaS · Platform</p>
+        <h1 className="mt-2 text-3xl font-semibold">Super Admin</h1>
+        <p className="mt-2 text-sm text-slate-400">
+          SaaS administration and billing, read from the platform API with the forwarded session.
+        </p>
+      </div>
+      <nav className="flex flex-wrap gap-3 text-sm">
+        <Link href="/" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
+          Operations dashboard
+        </Link>
+        <Link href="/super-admin/login" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
+          Sign in
+        </Link>
+        <Link href="/super-admin/mfa" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
+          MFA setup
+        </Link>
+      </nav>
+    </header>
+  );
+
+  if (needsPlatformSignIn) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+        {header}
+        <section
+          role="status"
+          className="mt-6 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-6"
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+            Platform sign-in required
+          </p>
+          <h2 className="mt-2 text-xl font-medium">Your session is not active</h2>
+          <p className="mt-2 text-sm leading-6 text-amber-100/80">
+            The API did not find an active platform session, so no billing or audit data is shown.
+            Sign in from the dedicated platform page; staff accounts use the regular staff sign-in.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Link href="/super-admin/login" className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90">
+              Platform sign-in
+            </Link>
+            <Link href="/super-admin/mfa" className="rounded-full border border-white/20 px-5 py-2.5 text-sm hover:border-accent hover:text-accent">
+              MFA setup
+            </Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+      {header}
+
+      {unavailable.length > 0 ? (
+        <p role="alert" className="mt-6 rounded-xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
+          Some sections could not be loaded: {unavailable.join(', ')}. Other sections below are still
+          current.
+        </p>
+      ) : null}
+
+      <section aria-label="Platform at a glance" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: 'Organizations', value: String(organizations.data?.length ?? '—') },
+          {
+            label: 'Active subscriptions',
+            value: String(
+              subscriptions.data?.filter((subscription) => subscription.status === 'ACTIVE').length ??
+                '—',
+            ),
+          },
+          { label: 'Monthly revenue', value: revenue.data ? formatMoney(revenue.data.mrr) : '—' },
+          { label: 'Audit events', value: String(auditLogs.data?.length ?? '—') },
+        ].map((card) => (
+          <article key={card.label} className="rounded-2xl border border-white/10 bg-panel p-4">
+            <p className="text-xs uppercase tracking-wider text-slate-500">{card.label}</p>
+            <p className="mt-2 text-2xl font-semibold text-accent">{card.value}</p>
+          </article>
+        ))}
+      </section>
+
+      <nav
+        aria-label="Jump to a platform section"
+        className="sticky top-2 z-10 mt-6 flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-surface/95 p-2 text-xs backdrop-blur"
+      >
+        {[
+          { href: '#organizations', label: 'Organizations' },
+          { href: '#billing-plans', label: 'Plans' },
+          { href: '#coupons', label: 'Coupons' },
+          { href: '#subscriptions', label: 'Subscriptions' },
+          { href: '#invoices', label: 'Invoices' },
+          { href: '#revenue', label: 'Revenue' },
+          { href: '#audit-logs', label: 'Audit logs' },
+        ].map((link) => (
+          <a
+            key={link.href}
+            href={link.href}
+            className="rounded-full border border-white/10 px-3 py-1.5 text-slate-300 transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+          >
+            {link.label}
+          </a>
+        ))}
+      </nav>
+
+      <div className="mt-6 space-y-6">
         <SectionShell
+          id="organizations"
           title="Organizations"
-          subtitle="Tenants visible to the platform session, with live subscription status."
+          subtitle="Search tenants, check subscription status and spot accounts that need attention."
           error={organizations.error}
           empty={organizations.data?.length === 0}
         >
-          <div className="mt-5 overflow-x-auto">
-            <table className={tableClass}>
-              <thead>
-                <tr>
-                  <th className={thClass}>Name</th>
-                  <th className={thClass}>Slug</th>
-                  <th className={thClass}>Status</th>
-                  <th className={thClass}>Members / Outlets / Staff</th>
-                  <th className={thClass}>Subscription</th>
-                  <th className={thClass}>Retention expires</th>
-                  <th className={thClass}>Created</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(organizations.data ?? []).map((organization) => (
-                  <tr key={organization.id}>
-                    <td className={tdClass}>{organization.name}</td>
-                    <td className={tdClass}>{organization.slug}</td>
-                    <td className={tdClass}>{organization.status}</td>
-                    <td className={tdClass}>
-                      {organization.counts.members} / {organization.counts.outlets} /{' '}
-                      {organization.counts.organizationUsers}
-                    </td>
-                    <td className={tdClass}>{organizationSubscription(organization)}</td>
-                    <td className={tdClass}>{formatDate(organization.retentionExpiresAt)}</td>
-                    <td className={tdClass}>{formatDate(organization.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <OrganizationTable organizations={organizations.data ?? []} />
         </SectionShell>
 
-        <SectionShell title="Billing plans" error={plans.error} empty={plans.data?.length === 0}>
+        <SectionShell id="billing-plans" title="Billing plans" error={plans.error} empty={plans.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -200,7 +269,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell title="Coupons" error={coupons.error} empty={coupons.data?.length === 0}>
+        <SectionShell id="coupons" title="Coupons" error={coupons.error} empty={coupons.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -245,7 +314,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell title="Subscriptions" error={subscriptions.error} empty={subscriptions.data?.length === 0}>
+        <SectionShell id="subscriptions" title="Subscriptions" error={subscriptions.error} empty={subscriptions.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -283,7 +352,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell title="Invoices" error={invoices.error} empty={invoices.data?.length === 0}>
+        <SectionShell id="invoices" title="Invoices" error={invoices.error} empty={invoices.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -320,7 +389,7 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell title="Revenue" error={revenue.error}>
+        <SectionShell id="revenue" title="Revenue" error={revenue.error}>
           {revenue.data ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {[
@@ -341,7 +410,7 @@ export default async function SuperAdminPage() {
           ) : null}
         </SectionShell>
 
-        <SectionShell title="Audit logs" error={auditLogs.error} empty={auditLogs.data?.length === 0}>
+        <SectionShell id="audit-logs" title="Audit logs" error={auditLogs.error} empty={auditLogs.data?.length === 0}>
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>

@@ -18,6 +18,13 @@ describe('loadConfig', () => {
     expect(config.NODE_ENV).toBe('development');
     expect(config.LOG_LEVEL).toBe('info');
     expect(config.APP_COOKIE_DOMAIN).toBe('localhost');
+    expect(config.AUTH_PASSWORD_LOGIN_ENABLED).toBe(false);
+  });
+
+  it('enables password login only for an explicit true flag', () => {
+    expect(loadConfig({ ...validEnv, AUTH_PASSWORD_LOGIN_ENABLED: 'true' }).AUTH_PASSWORD_LOGIN_ENABLED).toBe(true);
+    expect(loadConfig({ ...validEnv, AUTH_PASSWORD_LOGIN_ENABLED: '1' }).AUTH_PASSWORD_LOGIN_ENABLED).toBe(true);
+    expect(loadConfig({ ...validEnv, AUTH_PASSWORD_LOGIN_ENABLED: 'false' }).AUTH_PASSWORD_LOGIN_ENABLED).toBe(false);
   });
 
   it('rejects missing required values with a readable error', () => {

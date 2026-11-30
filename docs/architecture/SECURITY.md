@@ -317,6 +317,7 @@ monitoring and security-operations procedures.
 | Tenant leak matrix T1–T22 green (`MULTI_TENANCY.md` §7) | CI job against real Postgres; T1–T22 active including T11 |
 | Permission decorator coverage | CI test: no undocumented route |
 | Password hashes are Argon2id and never logged | Unit + log inspection test |
+| Password routes stay disabled until production sign-off | `PasswordLoginGuard` unit test + CI env opt-in; refresh/logout/me remain available |
 | Session reuse detection revokes family | Integration test |
 | Meta/Razorpay/email signature verification rejects forged payloads | Integration tests with valid + invalid HMAC |
 | Duplicate webhook produces one state change | Integration test, 5x replay |

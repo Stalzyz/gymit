@@ -1,7 +1,11 @@
 // Vitest does not inherit the root .env the way scripts/with-env.mjs does.
 // Real environment variables (CI) always win; this only fills local gaps.
+// Integration specs exercise password endpoints, so tests opt in explicitly;
+// the application itself stays fail-closed by default.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+
+process.env.AUTH_PASSWORD_LOGIN_ENABLED ??= 'true';
 
 const envFile = resolve(process.cwd(), '../..', '.env');
 if (existsSync(envFile)) {

@@ -52,7 +52,7 @@ const shortDate = (value: unknown): string => {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 };
 
-export function MemberApp() {
+export function MemberApp({ passwordLoginEnabled }: { passwordLoginEnabled: boolean }) {
   const [session, setSession] = useState<MemberAuthSession | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -72,11 +72,20 @@ export function MemberApp() {
   }, [loadSession]);
 
   if (loading) {
-    return <main className="mx-auto max-w-md px-5 py-16 text-slate-400">Loading your portal…</main>;
+    return (
+      <main className="mx-auto max-w-md px-5 py-16 text-slate-400">
+        Checking your existing session…
+      </main>
+    );
   }
 
   if (!session) {
-    return <LoginCard onAuthenticated={setSession} />;
+    return (
+      <LoginCard
+        onAuthenticated={setSession}
+        passwordLoginEnabled={passwordLoginEnabled}
+      />
+    );
   }
 
   return (
@@ -91,7 +100,13 @@ export function MemberApp() {
   );
 }
 
-function LoginCard({ onAuthenticated }: { onAuthenticated: (session: MemberAuthSession) => void }) {
+function LoginCard({
+  onAuthenticated,
+  passwordLoginEnabled,
+}: {
+  onAuthenticated: (session: MemberAuthSession) => void;
+  passwordLoginEnabled: boolean;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -110,6 +125,36 @@ function LoginCard({ onAuthenticated }: { onAuthenticated: (session: MemberAuthS
     }
   };
 
+  if (!passwordLoginEnabled) {
+    return (
+      <main className="mx-auto max-w-md px-5 py-12">
+        <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
+        <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+        <section
+          role="status"
+          aria-live="polite"
+          className="mt-8 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-5"
+        >
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+            Sign-in paused
+          </p>
+          <h2 className="mt-2 text-xl font-medium">
+            Password sign-in is off until production is ready
+          </h2>
+          <p className="mt-2 text-sm leading-6 text-amber-100/80">
+            Member password sign-in is intentionally paused. No password has been requested.
+            Existing sessions keep working, and session cleanup (refresh, logout and account
+            details) stays available.
+          </p>
+          <p className="mt-4 text-xs text-amber-100/60">
+            Phone/OTP sign-in is reserved and not enabled. Your gym cannot issue a portal invitation
+            while sign-in is paused.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="mx-auto max-w-md px-5 py-12">
       <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
@@ -123,7 +168,8 @@ function LoginCard({ onAuthenticated }: { onAuthenticated: (session: MemberAuthS
             className="input"
             type="email"
             required
-            autoComplete="email"
+            autoComplete="username"
+            inputMode="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
           />

@@ -17,4 +17,8 @@ export class AppConfigService {
   get isProduction(): boolean {
     return this.values.NODE_ENV === 'production';
   }
+
+  get passwordLoginEnabled(): boolean {
+    return this.values.AUTH_PASSWORD_LOGIN_ENABLED;
+  }
 }

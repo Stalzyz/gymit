@@ -3,6 +3,11 @@
 import type { PlatformIdentity } from '@gym-saas/types';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import {
+  AuthHelpCard,
+  AuthShell,
+  PasswordLoginPaused,
+} from '../../../components/auth-shell';
 
 type EnvelopeRecord = Record<string, unknown>;
 
@@ -27,19 +32,43 @@ const readIdentity = (value: unknown): PlatformIdentity | null => {
 };
 
 const isSecondFactorError = (code: string, message: string): boolean =>
-  code === 'MFA_REQUIRED' || /second factor|mfa|authenticator|recovery code/i.test(`${code} ${message}`);
+  code === 'SECOND_FACTOR_REQUIRED' ||
+  code === 'MFA_REQUIRED' ||
+  /second factor|mfa|authenticator|recovery code/i.test(`${code} ${message}`);
+
+const friendlyError = (code: string, message: string): string => {
+  if (code === 'PASSWORD_LOGIN_DISABLED') {
+    return 'Password sign-in is paused until production is ready. No password was accepted.';
+  }
+  if (isSecondFactorError(code, message)) {
+    return 'This platform account uses two-step verification. Enter a current code below.';
+  }
+  if (/invalid platform credentials/i.test(message)) {
+    return 'Platform email or password was not recognised. Check both and try again.';
+  }
+  return `${code}: ${message}`;
+};
 
 const fieldClass =
-  'mt-1 w-full rounded-lg border border-white/10 bg-surface px-3 py-2 text-sm text-slate-100 outline-none focus:border-accent';
+  'mt-1.5 w-full rounded-xl border border-white/10 bg-surface px-3.5 py-3 text-sm text-slate-100 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20';
 
-export default function SuperAdminLoginForm() {
+const primaryButton =
+  'rounded-full bg-accent px-6 py-3 text-sm font-semibold text-surface transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60';
+
+export default function SuperAdminLoginForm({
+  passwordLoginEnabled,
+}: {
+  passwordLoginEnabled: boolean;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [useRecovery, setUseRecovery] = useState(false);
   const [identity, setIdentity] = useState<PlatformIdentity | null>(null);
   const [mfaRequired, setMfaRequired] = useState(false);
-  const [showSecondFactor, setShowSecondFactor] = useState(false);
+  const [secondFactorNeeded, setSecondFactorNeeded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -73,8 +102,8 @@ export default function SuperAdminLoginForm() {
           typeof failure?.message === 'string'
             ? failure.message
             : `Platform sign-in failed (${response.status})`;
-        setError(`${failureCode}: ${failureMessage}`);
-        setShowSecondFactor(isSecondFactorError(failureCode, failureMessage));
+        setError(friendlyError(failureCode, failureMessage));
+        if (isSecondFactorError(failureCode, failureMessage)) setSecondFactorNeeded(true);
         return;
       }
 
@@ -86,7 +115,7 @@ export default function SuperAdminLoginForm() {
       }
       setIdentity(nextIdentity);
       setMfaRequired(data?.mfaRequired === true);
-      setShowSecondFactor(false);
+      setSecondFactorNeeded(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to reach the platform API');
     } finally {
@@ -94,126 +123,198 @@ export default function SuperAdminLoginForm() {
     }
   };
 
+  const help = (
+    <AuthHelpCard
+      title="Platform access"
+      items={
+        passwordLoginEnabled
+          ? [
+              'Use this only for platform operations: organizations, billing and audit.',
+              'Staff members sign in from the regular staff page instead.',
+              'Two-step verification is required before other platform routes can be used.',
+              'Every platform action is audit logged by the API.',
+            ]
+          : [
+              'No platform password is requested while sign-in is paused.',
+              'Existing platform sessions keep working for audit and billing.',
+              'Staff members sign in from the regular staff page instead.',
+              'Refresh, logout and account details stay available for session cleanup.',
+            ]
+      }
+      footer={
+        <p className="text-slate-400">
+          Looking for daily operations?{' '}
+          <Link href="/login" className="font-medium text-accent hover:underline">
+            Staff sign-in
+          </Link>
+        </p>
+      }
+    />
+  );
+
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm uppercase tracking-[0.2em] text-accent">Gym SaaS · Platform</p>
-        <Link href="/" className="text-sm text-slate-300 hover:text-accent">
-          ← Operations dashboard
-        </Link>
-      </div>
-      <h1 className="mt-3 text-4xl font-semibold">Super Admin sign-in</h1>
-      <p className="mt-4 text-slate-400">
-        Platform credentials are checked by the API. A session cookie is set server-to-server; the
-        browser never reads it.
-      </p>
+    <AuthShell
+      eyebrow="Gym SaaS · Platform"
+      title="Super Admin sign-in"
+      description={
+        passwordLoginEnabled
+          ? 'One clear entry point for platform operations. The server sets a secure session cookie; the browser never reads it.'
+          : 'Platform access is paused by the server. Use an existing session or return to the staff workspace.'
+      }
+      help={help}
+    >
+      {passwordLoginEnabled ? (
+        <>
+          <form onSubmit={submit} className="mt-7 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-slate-300">
+                Platform email
+                <input
+                  className={fieldClass}
+                  type="email"
+                  required
+                  autoFocus
+                  autoComplete="username"
+                  inputMode="email"
+                  placeholder="operator@example.invalid"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-300">
+                Password
+                <span className="mt-1.5 flex gap-2">
+                  <input
+                    className={`${fieldClass} mt-0 flex-1`}
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Your password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="rounded-xl border border-white/10 px-3 text-xs font-medium text-slate-300 hover:border-accent hover:text-accent"
+                    onClick={() => setShowPassword((value) => !value)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </span>
+              </label>
+            </div>
 
-      <form onSubmit={submit} className="mt-8 rounded-2xl border border-white/10 bg-panel p-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm text-slate-300">
-            Platform email
-            <input
-              className={fieldClass}
-              type="email"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </label>
-          <label className="block text-sm text-slate-300">
-            Password
-            <input
-              className={fieldClass}
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </label>
-        </div>
-
-        <fieldset
-          className={`mt-5 rounded-xl border p-4 ${
-            showSecondFactor ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
-          }`}
-        >
-          <legend className="px-1 text-sm text-slate-300">Second factor (optional unless required)</legend>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm text-slate-300">
-              Authenticator code
-              <input
-                className={fieldClass}
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6–8 digits"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-              />
-            </label>
-            <label className="block text-sm text-slate-300">
-              Recovery code
-              <input
-                className={fieldClass}
-                type="text"
-                autoComplete="off"
-                placeholder="One-time recovery code"
-                value={recoveryCode}
-                onChange={(event) => setRecoveryCode(event.target.value)}
-              />
-            </label>
-          </div>
-          {showSecondFactor ? (
-            <p className="mt-3 text-sm text-amber-300">
-              This account requires a second factor. Enter a current authenticator code or an unused
-              recovery code and sign in again.
-            </p>
-          ) : null}
-        </fieldset>
-
-        {error ? <p className="mt-5 text-sm text-rose-400">{error}</p> : null}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="mt-6 rounded-full border border-accent px-5 py-2 text-sm text-accent hover:bg-accent hover:text-surface disabled:opacity-60"
-        >
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-
-      {identity ? (
-        <section className="mt-6 rounded-2xl border border-accent/40 bg-panel p-6">
-          <h2 className="text-lg font-medium">Signed in</h2>
-          <div className="mt-3 space-y-1 text-sm text-slate-300">
-            <p>Email: {identity.email}</p>
-            <p>Role: {identity.role}</p>
-            <p>Platform user: {identity.platformUserId}</p>
-            <p>MFA enabled: {identity.mfaEnabled ? 'yes' : 'no'}</p>
-          </div>
-          <div className="mt-5 flex flex-wrap gap-3 text-sm">
-            <Link
-              href="/super-admin"
-              className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent"
+            <fieldset
+              className={`mt-5 rounded-xl border p-4 ${
+                secondFactorNeeded ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
+              }`}
             >
-              Open platform dashboard
-            </Link>
-            <Link
-              href="/super-admin/mfa"
-              className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent"
-            >
-              {identity.mfaEnabled ? 'MFA settings' : 'Set up MFA'}
-            </Link>
-          </div>
-          {mfaRequired ? (
-            <p className="mt-4 text-sm text-amber-300">
-              MFA is required for the other platform routes. Complete setup before continuing.
+              <legend className="px-1 text-sm font-medium text-slate-300">
+                Two-step verification
+              </legend>
+              <p className="text-xs leading-5 text-slate-400">
+                Only required for accounts that have it enabled.
+              </p>
+              <div className="mt-3">
+                {useRecovery ? (
+                  <label className="block text-sm text-slate-300">
+                    Recovery code
+                    <input
+                      className={fieldClass}
+                      type="text"
+                      autoComplete="off"
+                      placeholder="One-time recovery code"
+                      value={recoveryCode}
+                      onChange={(event) => setRecoveryCode(event.target.value)}
+                    />
+                  </label>
+                ) : (
+                  <label className="block text-sm text-slate-300">
+                    Authenticator code
+                    <input
+                      className={fieldClass}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="6–8 digits"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
+              <button
+                type="button"
+                className="mt-3 text-xs font-medium text-accent hover:underline"
+                onClick={() => setUseRecovery((value) => !value)}
+              >
+                {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
+              </button>
+              {secondFactorNeeded ? (
+                <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-200">
+                  Enter a current code or recovery code, then select Sign in again.
+                </p>
+              ) : null}
+            </fieldset>
+
+            <p aria-live="polite" className="mt-5 min-h-5 text-sm text-rose-300">
+              {error}
             </p>
+            <button type="submit" disabled={submitting} className={primaryButton}>
+              {submitting ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+
+          {identity ? (
+            <section className="mt-6 rounded-2xl border border-accent/40 bg-panel p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-lg font-medium">Signed in</h2>
+                <span className="rounded-full border border-accent/40 px-3 py-1 text-xs text-accent">
+                  {identity.role}
+                </span>
+              </div>
+              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-slate-500">Email</dt>
+                  <dd className="text-slate-200">{identity.email}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Platform user</dt>
+                  <dd className="break-all text-slate-200">{identity.platformUserId}</dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Two-step verification</dt>
+                  <dd className="text-slate-200">{identity.mfaEnabled ? 'Enabled' : 'Not enabled'}</dd>
+                </div>
+              </dl>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Link href="/super-admin" className={primaryButton}>
+                  Open platform dashboard
+                </Link>
+                <Link
+                  href="/super-admin/mfa"
+                  className="rounded-full border border-white/20 px-6 py-3 text-sm hover:border-accent hover:text-accent"
+                >
+                  {identity.mfaEnabled ? 'MFA settings' : 'Set up MFA'}
+                </Link>
+              </div>
+              {mfaRequired ? (
+                <p className="mt-4 rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+                  MFA is required for the other platform routes. Complete setup before continuing.
+                </p>
+              ) : null}
+            </section>
           ) : null}
-        </section>
-      ) : null}
-    </main>
+        </>
+      ) : (
+        <PasswordLoginPaused
+          audience="Platform"
+          alternateHref="/login"
+          alternateLabel="Staff sign-in"
+        />
+      )}
+    </AuthShell>
   );
 }

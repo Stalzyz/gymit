@@ -142,6 +142,42 @@ describe('Phase 1 authentication (real Postgres + Redis)', () => {
     expect(refreshAfterLogout.status).toBe(401);
   });
 
+  it('revokes every session on self-service logout-all', async () => {
+    const { response, email } = await register();
+    const firstAccess = `gym_access=${cookieValue(response, 'gym_access')}`;
+    const firstRefresh = cookiePair(response, 'gym_refresh');
+    expect(firstRefresh).toBeDefined();
+
+    const second = await request(harness.app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('Origin', harness.origin)
+      .send({ email, password: PASSWORD });
+    expect(second.status).toBe(200);
+    const secondAccess = `gym_access=${cookieValue(second, 'gym_access')}`;
+
+    const logoutAll = await request(harness.app.getHttpServer())
+      .post('/api/v1/auth/logout-all')
+      .set('Origin', harness.origin)
+      .set('Cookie', secondAccess)
+      .send({});
+    expect(logoutAll.status).toBe(200);
+    expect((logoutAll.body as { data: { loggedOutAll: true } }).data.loggedOutAll).toBe(true);
+
+    for (const cookie of [firstAccess, secondAccess]) {
+      expect(
+        (await request(harness.app.getHttpServer()).get('/api/v1/auth/me').set('Cookie', cookie))
+          .status,
+      ).toBe(401);
+    }
+    expect(
+      (await request(harness.app.getHttpServer())
+        .post('/api/v1/auth/refresh')
+        .set('Origin', harness.origin)
+        .set('Cookie', firstRefresh!)
+        .send({})).status,
+    ).toBe(401);
+  });
+
   it('resets a password and invalidates all existing sessions', async () => {
     const { email } = await register();
     const forgot = await request(harness.app.getHttpServer())

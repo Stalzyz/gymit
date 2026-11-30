@@ -92,6 +92,18 @@ export class AuthController {
     return { loggedOut: true };
   }
 
+  @Post('logout-all')
+  @HttpCode(200)
+  @AuthOnly()
+  async logoutAll(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ loggedOutAll: true }> {
+    await this.auth.logoutAll(requireSession(request.auth).userId, request.requestId);
+    this.cookies.clearSessionCookies(response);
+    return { loggedOutAll: true };
+  }
+
   @Get('me')
   @AuthOnly()
   me(@Req() request: Request) {

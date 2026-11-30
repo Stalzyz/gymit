@@ -44,9 +44,11 @@ function friendlyError(code: string, message: string): string {
 export function StaffLoginForm({
   next,
   passwordLoginEnabled,
+  signedOut,
 }: {
   next: string;
   passwordLoginEnabled: boolean;
+  signedOut?: '1' | 'all';
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -138,8 +140,19 @@ export function StaffLoginForm({
       }
       help={help}
     >
+      {signedOut ? (
+        <p
+          role="status"
+          className="mt-6 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100"
+        >
+          {signedOut === 'all'
+            ? 'You have been signed out everywhere. All active sessions were revoked.'
+            : 'You have been signed out. Sign in again when you are ready.'}
+        </p>
+      ) : null}
       {passwordLoginEnabled ? (
-        <form onSubmit={submit} className="mt-7 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">
+        <>
+          <form onSubmit={submit} className="mt-7 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block text-sm font-medium text-slate-300">
               Work email
@@ -240,7 +253,20 @@ export function StaffLoginForm({
           <button type="submit" disabled={busy} className={primaryButton}>
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
-        </form>
+          </form>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+            <Link href="/forgot-password" className="font-medium text-accent hover:underline">
+              Forgot password?
+            </Link>
+            <Link href="/register" className="font-medium text-accent hover:underline">
+              New gym owner? Start your free trial
+            </Link>
+          </div>
+          <p className="mt-3 text-[11px] text-slate-500">
+            By continuing you agree to the Terms and Privacy Policy. Phone/OTP and Google sign-in
+            are reserved and not enabled.
+          </p>
+        </>
       ) : (
         <PasswordLoginPaused
           audience="Staff"

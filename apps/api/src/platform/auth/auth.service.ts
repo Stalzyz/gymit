@@ -178,6 +178,17 @@ export class AuthService {
     if (refreshToken) await this.sessions.revokeRefreshToken(refreshToken);
   }
 
+  async logoutAll(userId: string, requestId?: string): Promise<void> {
+    await this.sessions.revokeAllForUser(userId);
+    await this.audit.write({
+      actorType: 'USER',
+      actorId: userId,
+      action: 'auth.logout_all',
+      reason: 'Self-service sign-out from all devices',
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+  }
+
   async me(userId: string): Promise<{
     user: { id: string; name: string; email: string };
     organizations: MembershipSummary[];

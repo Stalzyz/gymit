@@ -471,6 +471,7 @@ export const createApiClient = (options: ApiClientOptions) => {
       login: (input: LoginInput) => post<AuthSession>('/api/v1/auth/login', input),
       refresh: () => post<{ refreshed: true }>('/api/v1/auth/refresh'),
       logout: () => post<{ loggedOut: true }>('/api/v1/auth/logout'),
+      logoutAll: () => post<{ loggedOutAll: true }>('/api/v1/auth/logout-all'),
       me: () => data<AuthSession>('/api/v1/auth/me'),
       switchOrganization: (input: SwitchOrganizationInput) => {
         const result = post<{ organizationId: UUID; outletId?: UUID }>(
@@ -1127,6 +1128,7 @@ export const createApiClient = (options: ApiClientOptions) => {
     platform: {
       login: (input: { email: string; password: string; code?: string; recoveryCode?: string }) =>
         post<PlatformLoginResult>('/api/v1/super-admin/login', input),
+      logout: () => post<{ loggedOut: true }>('/api/v1/super-admin/logout'),
       setupMfa: () => post<MfaSetupResult>('/api/v1/super-admin/mfa/setup'),
       enableMfa: (code: string) =>
         post<MfaEnableResult>('/api/v1/super-admin/mfa/enable', { code }),

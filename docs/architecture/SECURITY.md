@@ -46,12 +46,20 @@ Assume every byte crossing the first two boundaries is hostile, including file n
   10 failures in 15 min, unlock by time or admin.
 - Super Admin (`platform_users`) requires MFA (TOTP) from day one; `SUPPORT` is not MFA-gated, and
   a `SUPER_ADMIN` login without a valid second factor returns `MFA_REQUIRED` and writes an audited
-  denial. Platform MFA setup/enable runs at `/super-admin/mfa/{setup,enable}`; recovery codes in
+  denial. `PlatformGuard` enforces MFA on every protected platform route: a Super Admin session
+  without `mfaEnabled` is denied with `MFA_REQUIRED` and audited as `platform.access.denied`.
+  `/super-admin/mfa` is the enrollment/recovery screen; `/super-admin/mfa/{setup,enable}` are
+  enrollment endpoints, not the login-time second-factor challenge. Recovery codes in
   `platform_recovery_codes` are hashed and single-use.
 - Gym owners/staff may opt into MFA at `/auth/mfa/{setup,enable,disable}`; login accepts `code` or
   `recoveryCode`, and `user_recovery_codes` stores hashed single-use codes.
-- Logout deletes session and refresh; all devices revocation for a user is an admin action
-  recorded in `audit_logs`.
+- Phone/OTP and Google sign-in are reserved decisions, not enabled paths. `/verify-otp` is an
+  informational paused screen and sends no code; no public role selector or demo login exists.
+- Logout deletes the current session and refresh; `POST /auth/logout-all` revokes every family
+  for the signed-in user and records `auth.logout_all` in `audit_logs`. Both routes remain available
+  while password sign-in is paused so sessions can always be cleaned up.
+- Platform sign-out (`POST /super-admin/logout`) revokes the platform cookie session and records
+  `platform.logout`; non-MFA users can still sign out because the route is MFA-exempt.
 
 ### 2.2 Member PWA
 
@@ -317,7 +325,7 @@ monitoring and security-operations procedures.
 | Tenant leak matrix T1–T22 green (`MULTI_TENANCY.md` §7) | CI job against real Postgres; T1–T22 active including T11 |
 | Permission decorator coverage | CI test: no undocumented route |
 | Password hashes are Argon2id and never logged | Unit + log inspection test |
-| Password routes stay disabled until production sign-off | `PasswordLoginGuard` unit test + CI env opt-in; refresh/logout/me remain available |
+| Password routes stay disabled until production sign-off | `PasswordLoginGuard` unit test + CI env opt-in; refresh/logout/logout-all/me remain available |
 | Session reuse detection revokes family | Integration test |
 | Meta/Razorpay/email signature verification rejects forged payloads | Integration tests with valid + invalid HMAC |
 | Duplicate webhook produces one state change | Integration test, 5x replay |

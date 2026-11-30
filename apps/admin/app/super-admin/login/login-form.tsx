@@ -57,8 +57,10 @@ const primaryButton =
 
 export default function SuperAdminLoginForm({
   passwordLoginEnabled,
+  signedOut = false,
 }: {
   passwordLoginEnabled: boolean;
+  signedOut?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -163,6 +165,14 @@ export default function SuperAdminLoginForm({
       }
       help={help}
     >
+      {signedOut ? (
+        <p
+          role="status"
+          className="mt-6 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100"
+        >
+          Platform session ended. Sign in again when you are ready.
+        </p>
+      ) : null}
       {passwordLoginEnabled ? (
         <>
           <form onSubmit={submit} className="mt-7 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">

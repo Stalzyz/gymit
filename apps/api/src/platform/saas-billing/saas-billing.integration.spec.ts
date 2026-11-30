@@ -677,4 +677,26 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       .send({ email: tenant.email, password: 'StrongPassword!123' });
     expect(afterDisable.status).toBe(200);
   });
+
+  it('revokes the platform session on sign-out', async () => {
+    const login = await http()
+      .post('/api/v1/super-admin/login')
+      .set('Origin', harness.origin)
+      .send({ email: support.email, password: PLATFORM_PASSWORD });
+    expect(login.status).toBe(200);
+    const cookie = platformCookie(cookieValue(login, 'gym_platform') ?? '');
+
+    const logout = await http()
+      .post('/api/v1/super-admin/logout')
+      .set('Origin', harness.origin)
+      .set('Cookie', cookie)
+      .send({});
+    expect(logout.status).toBe(200);
+    expect(bodyData<{ loggedOut: true }>(logout).loggedOut).toBe(true);
+
+    const afterLogout = await http()
+      .get('/api/v1/super-admin/organizations')
+      .set('Cookie', cookie);
+    expect(afterLogout.status).toBe(401);
+  });
 });

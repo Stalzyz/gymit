@@ -16,6 +16,7 @@ const ALLOWED_PATHS = new Set([
   'register',
   'refresh',
   'logout',
+  'logout-all',
   'me',
   'switch-organization',
   'forgot-password',

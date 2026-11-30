@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { DashboardNav } from '../../components/dashboard-nav';
-import { SignOutButton } from '../../components/session-actions';
+import { SignOutButton, SignOutEverywhereButton } from '../../components/session-actions';
 import { getStaffSession, safeNext } from '../../lib/staff-session';
 
 export const dynamic = 'force-dynamic';
@@ -73,8 +73,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                   <dd className="mt-0.5 break-words text-slate-200">{session.user.email}</dd>
                 </div>
               </dl>
-              <div className="mt-5 border-t border-white/10 pt-4">
+              <div className="mt-5 space-y-3 border-t border-white/10 pt-4">
                 <SignOutButton />
+                <SignOutEverywhereButton />
               </div>
             </section>
 

@@ -97,6 +97,26 @@ a same-origin allowlisted BFF at `/api/platform/[...path]`; `SUPER_ADMIN` requir
 `SUPPORT` does not. It must not share a session cookie scope with tenant sessions if that can be
 avoided; see `SECURITY.md` §4.3.
 
+### Canonical UI routes and spec aliases
+
+The product spec names role-oriented paths; the implementation keeps one canonical URL per
+audience and adds redirects so the documented paths resolve without duplicating authorization.
+
+| Spec path | Canonical path | Behaviour |
+| --- | --- | --- |
+| `/login` | `/login` | Staff sign-in; role is resolved by the API after authentication |
+| `/register`, `/forgot-password`, `/reset-password` | same paths | Backend-connected forms, paused while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
+| `/verify-otp` | `/verify-otp` | Reserved informational page; no OTP API exists yet |
+| `/super-admin/login`, `/super-admin/mfa` | same paths | Platform sign-in and MFA enrollment |
+| `/super-admin/dashboard` | `/super-admin` | Redirect alias |
+| `/app`, `/app/*`, `/workspace`, `/workspace/*` | `/`, `/*` | Redirect aliases into the permission-scoped admin dashboard |
+| `/trainer` | `/fitness/trainers` | Redirect alias; Trainer remains a permission-scoped view |
+| `/member`, `/member/login`, `/member/home` | `/` on the member PWA origin | Redirect aliases; members use `member.gymit.grekam.in` |
+
+There is deliberately no public role selector. The API resolves global identity, active
+organization memberships, outlet grants and permissions from the httpOnly session. A single staff
+member with two organizations gets an organization switcher rather than two logins.
+
 ### Frontend data flow
 
 ```

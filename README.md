@@ -57,6 +57,25 @@ docker-compose.yml      local Postgres / Redis / S3Mock / Mailpit
 | Phase 9 automated gate evidence | `docs/security/AUDIT_EVIDENCE.md` |
 | Deployment, backup/restore, rollback, monitoring, security operations | `docs/runbooks/` |
 
+### Canonical UI routes
+
+The spec names role-oriented paths; the implementation keeps one canonical URL per audience and
+adds redirects so the documented paths resolve without duplicating authorization.
+
+| Spec path | Canonical path | Behaviour |
+| --- | --- | --- |
+| `/login` | `/login` | Staff sign-in; role is resolved by the API after authentication |
+| `/register`, `/forgot-password`, `/reset-password` | same paths | Backend-connected forms, paused while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
+| `/verify-otp` | `/verify-otp` | Reserved informational page; no OTP API exists yet |
+| `/super-admin/login`, `/super-admin/mfa` | same paths | Platform sign-in and MFA enrollment |
+| `/super-admin/dashboard` | `/super-admin` | Redirect alias |
+| `/app`, `/app/*`, `/workspace`, `/workspace/*` | `/`, `/*` | Redirect aliases into the permission-scoped admin dashboard |
+| `/trainer` | `/fitness/trainers` | Redirect alias; Trainer remains a permission-scoped view |
+| `/member`, `/member/login`, `/member/home` | `/` on the member PWA origin | Redirect aliases; members use `member.gymit.grekam.in` |
+
+There is deliberately no public role selector. The API resolves identity, active memberships,
+outlet grants and permissions from the httpOnly session.
+
 Open decisions are listed at the end of each architecture document and must be settled before
 the phase that depends on them. Do not resolve them by inventing business rules in code.
 

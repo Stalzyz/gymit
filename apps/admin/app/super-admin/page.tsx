@@ -1,6 +1,7 @@
 import { ApiError, type BillingMoney } from '@gym-saas/api-client';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PlatformSignOutButton } from '../../components/session-actions';
 import { messageOf } from '../../lib/api';
 import { platformApi } from '../../lib/platform-api';
 import OrganizationTable from './organization-table';
@@ -127,6 +128,7 @@ export default async function SuperAdminPage() {
         <Link href="/super-admin/mfa" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
           MFA setup
         </Link>
+        {!needsPlatformSignIn ? <PlatformSignOutButton /> : null}
       </nav>
     </header>
   );

@@ -52,7 +52,13 @@ const shortDate = (value: unknown): string => {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 };
 
-export function MemberApp({ passwordLoginEnabled }: { passwordLoginEnabled: boolean }) {
+export function MemberApp({
+  passwordLoginEnabled,
+  signedOut = false,
+}: {
+  passwordLoginEnabled: boolean;
+  signedOut?: boolean;
+}) {
   const [session, setSession] = useState<MemberAuthSession | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -84,6 +90,7 @@ export function MemberApp({ passwordLoginEnabled }: { passwordLoginEnabled: bool
       <LoginCard
         onAuthenticated={setSession}
         passwordLoginEnabled={passwordLoginEnabled}
+        signedOut={signedOut}
       />
     );
   }
@@ -93,7 +100,7 @@ export function MemberApp({ passwordLoginEnabled }: { passwordLoginEnabled: bool
       session={session}
       onLogout={async () => {
         await api.memberAuth.logout();
-        setSession(null);
+        window.location.assign('/?signedOut=1');
       }}
       onSessionChanged={loadSession}
     />
@@ -103,9 +110,11 @@ export function MemberApp({ passwordLoginEnabled }: { passwordLoginEnabled: bool
 function LoginCard({
   onAuthenticated,
   passwordLoginEnabled,
+  signedOut = false,
 }: {
   onAuthenticated: (session: MemberAuthSession) => void;
   passwordLoginEnabled: boolean;
+  signedOut?: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -130,6 +139,14 @@ function LoginCard({
       <main className="mx-auto max-w-md px-5 py-12">
         <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
         <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+        {signedOut ? (
+          <p
+            role="status"
+            className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100"
+          >
+            You have been signed out. Sign in again when you are ready.
+          </p>
+        ) : null}
         <section
           role="status"
           aria-live="polite"
@@ -159,6 +176,14 @@ function LoginCard({
     <main className="mx-auto max-w-md px-5 py-12">
       <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
       <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+      {signedOut ? (
+        <p
+          role="status"
+          className="mt-4 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100"
+        >
+          You have been signed out. Sign in again when you are ready.
+        </p>
+      ) : null}
       <p className="mt-3 text-sm text-slate-400">
         Sign in with the password you chose from your staff-issued invitation.
       </p>
@@ -208,6 +233,7 @@ function Dashboard({
 }) {
   const [tab, setTab] = useState<Tab>('overview');
   const [error, setError] = useState('');
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
 
   return (
     <main className="mx-auto max-w-xl px-4 py-6 sm:px-6">
@@ -219,15 +245,44 @@ function Dashboard({
             {session.member.memberCode} · {session.user.email}
           </p>
         </div>
-        <button
-          className="button-ghost text-xs"
-          type="button"
-          onClick={() => {
-            void onLogout().catch((cause: unknown) => setError(messageOf(cause)));
-          }}
-        >
-          Sign out
-        </button>
+        {confirmingLogout ? (
+          <div
+            role="alertdialog"
+            aria-label="Sign out of GYM IT?"
+            className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-left"
+          >
+            <p className="text-sm font-medium text-amber-100">Sign out of GYM IT?</p>
+            <p className="mt-1 text-xs text-amber-100/70">
+              You&apos;ll need to sign in again to see your membership card.
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                className="button-ghost text-xs"
+                onClick={() => setConfirmingLogout(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-slate-950"
+                onClick={() => {
+                  void onLogout().catch((cause: unknown) => setError(messageOf(cause)));
+                }}
+              >
+                Yes, sign me out
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            className="button-ghost text-xs"
+            type="button"
+            onClick={() => setConfirmingLogout(true)}
+          >
+            Sign out
+          </button>
+        )}
       </header>
 
       <nav className="mt-5 flex gap-2 overflow-x-auto pb-1">

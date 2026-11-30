@@ -5,7 +5,19 @@ import { NextRequest, NextResponse } from 'next/server';
  * every server component and API proxy still validates the session with the
  * backend, and tenant/outlet selection stays server-side.
  */
-const PUBLIC_PREFIXES = ['/login', '/api/', '/super-admin', '/icon', '/manifest', '/favicon'];
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-otp',
+  '/api/',
+  '/super-admin',
+  '/member',
+  '/icon',
+  '/manifest',
+  '/favicon',
+];
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

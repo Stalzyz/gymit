@@ -178,8 +178,8 @@ per-module detail is in the architecture brief.
 
 ```
 POST   /auth/register                 POST /auth/login              POST /auth/logout
-POST   /auth/refresh                  POST /auth/forgot-password    POST /auth/reset-password
-GET    /auth/me                       POST /auth/switch-organization
+POST   /auth/logout-all               POST /auth/refresh            POST /auth/forgot-password
+POST   /auth/reset-password           GET  /auth/me                 POST /auth/switch-organization
 POST   /auth/mfa/setup                 POST /auth/mfa/enable
 POST   /auth/mfa/disable               # login accepts code / recoveryCode
 GET    /organizations                 POST /organizations
@@ -190,6 +190,14 @@ GET    /outlets/:id                   PATCH /outlets/:id
 GET    /roles                         POST /roles                   PATCH /roles/:id
 GET    /permissions
 ```
+
+Password-bearing endpoints (`/auth/login`, `/auth/register`, `/auth/forgot-password`,
+`/auth/reset-password`, `/member-invitations/*`, `/member/auth/login` and `/super-admin/login`)
+are blocked with `403 PASSWORD_LOGIN_DISABLED` while `AUTH_PASSWORD_LOGIN_ENABLED=false`.
+Refresh, account details, MFA management and all sign-out routes remain available so existing
+sessions can be cleaned up.
+These are API paths; the UI route aliases are documented in
+`docs/architecture/SYSTEM_ARCHITECTURE.md`.
 
 ### Members and operations
 
@@ -308,8 +316,8 @@ GET /member/workouts|/diet|/progress|/classes|/notifications
 POST /member/classes/:id/book
 GET/POST /member/devices             DELETE /member/devices/:id
 GET/POST /member/support             GET/POST /member/referrals
-POST /super-admin/login               POST /super-admin/mfa/setup      POST /super-admin/mfa/enable
-GET  /super-admin/organizations        GET /super-admin/audit-logs
+POST /super-admin/login               POST /super-admin/logout         POST /super-admin/mfa/setup
+POST /super-admin/mfa/enable          GET  /super-admin/organizations  GET /super-admin/audit-logs
 PATCH /super-admin/organizations/:id/suspend
 POST /super-admin/organizations/:id/reactivate|/soft-delete|/restore|/purge
 GET  /super-admin/organizations/:id/usage|/export
@@ -333,9 +341,12 @@ same-origin `/api/member/...` BFF, which forwards cookies, sets `Cache-Control: 
 allowlists only member paths. Member QR tokens expire in `MEMBER_QR_TTL_SECONDS` (default 60 s);
 replay returns `409 QR_TOKEN_REPLAY` and expiry returns `401 QR_TOKEN_EXPIRED`.
 
-Phase 8 notes: all `/super-admin/*` routes require platform permissions and, for `SUPER_ADMIN`,
-MFA; `SUPPORT` is not MFA-gated. Admin screens call a same-origin allowlisted BFF at
-`/api/platform/[...path]` rather than a hand-built cross-origin URL. Billing defaults are a
+Phase 8 notes: all protected `/super-admin/*` routes require platform permissions and, for
+`SUPER_ADMIN`, MFA; `SUPPORT` is not MFA-gated. `PlatformGuard` is the enforcement point, and
+login-time MFA challenge is separate from the enrollment screen. `/super-admin/login` and
+`/super-admin/mfa/{setup,enable}` are anonymous or session-scoped as marked; `/super-admin/logout`
+is MFA-exempt so a Super Admin without MFA can still end a session. Admin screens call a
+same-origin allowlisted BFF at `/api/platform/[...path]` rather than a hand-built cross-origin URL. Billing defaults are a
 14-day trial unless plan/coupon overrides it, a 7-day grace after failed renewal, and cancellation
 at period end; `TRIALING`/`ACTIVE` have full access, `PAST_DUE` in grace emits
 `X-Subscription-Warning`, and after grace only read-only and billing routes are reachable.

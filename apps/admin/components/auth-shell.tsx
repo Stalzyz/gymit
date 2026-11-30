@@ -60,6 +60,80 @@ export function AuthHelpCard({
   );
 }
 
+export function AuthFlowPaused({
+  eyebrow,
+  title,
+  description,
+  heading,
+  message,
+  alternateHref = '/login',
+  alternateLabel = 'Back to sign-in',
+  note,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  heading: string;
+  message: string;
+  alternateHref?: string;
+  alternateLabel?: string;
+  note?: string;
+}) {
+  return (
+    <AuthShell
+      eyebrow={eyebrow}
+      title={title}
+      description={description}
+      help={
+        <AuthHelpCard
+          title="What to know"
+          items={[
+            'No password is accepted while sign-in is paused.',
+            'Existing sessions keep working for cleanup and account access.',
+            'Platform access uses its own dedicated sign-in page.',
+          ]}
+          footer={
+            <p className="text-slate-400">
+              <Link href={alternateHref} className="font-medium text-accent hover:underline">
+                {alternateLabel}
+              </Link>
+            </p>
+          }
+        />
+      }
+    >
+      <section
+        role="status"
+        aria-live="polite"
+        className="mt-7 rounded-2xl border border-amber-400/40 bg-amber-400/10 p-5"
+      >
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+          Not available yet
+        </p>
+        <h2 className="mt-2 text-xl font-medium">{heading}</h2>
+        <p className="mt-2 text-sm leading-6 text-amber-100/80">{message}</p>
+        {note ? <p className="mt-4 text-xs text-amber-100/60">{note}</p> : null}
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link
+            href="/login"
+            className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90"
+          >
+            Staff sign-in
+          </Link>
+          {alternateHref !== '/login' ? (
+            <Link
+              href={alternateHref}
+              className="rounded-full border border-white/20 px-5 py-2.5 text-sm hover:border-accent hover:text-accent"
+            >
+              {alternateLabel}
+            </Link>
+          ) : null}
+        </div>
+      </section>
+    </AuthShell>
+  );
+}
+
 export function PasswordLoginPaused({
   audience,
   alternateHref,

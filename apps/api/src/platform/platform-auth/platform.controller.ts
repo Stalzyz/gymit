@@ -9,6 +9,7 @@ import {
   Query,
   Req,
   Res,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import {
@@ -17,7 +18,7 @@ import {
   RequirePasswordLogin,
   RequirePlatformPermissions,
 } from '../access-control/access-control.decorators';
-import { CookieService } from '../auth/cookie.service';
+import { CookieService, PLATFORM_COOKIE } from '../auth/cookie.service';
 import { OrganizationQueryDto } from '../saas-billing/saas-billing.dto';
 import { SaasBillingService } from '../saas-billing/saas-billing.service';
 import { PlatformAuthService } from './platform-auth.service';
@@ -61,6 +62,21 @@ export class PlatformController {
       },
       mfaRequired: false,
     };
+  }
+
+  @Post('logout')
+  @HttpCode(200)
+  @RequirePlatformPermissions('platform.audit.read')
+  @AllowPlatformWithoutMfa()
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ loggedOut: true }> {
+    const token = request.cookies?.[PLATFORM_COOKIE];
+    if (!token) throw new UnauthorizedException('Platform authentication required');
+    await this.platformAuth.logout(token, request.requestId);
+    this.cookies.clearPlatformCookie(response);
+    return { loggedOut: true };
   }
 
   @Post('mfa/setup')

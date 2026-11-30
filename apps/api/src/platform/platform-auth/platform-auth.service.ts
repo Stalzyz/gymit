@@ -77,6 +77,19 @@ export class PlatformAuthService {
     return { token, identity };
   }
 
+  async logout(token: string, requestId?: string): Promise<void> {
+    const platformUserId = await this.sessions.authenticate(token);
+    if (!platformUserId) throw new UnauthorizedException('Platform authentication required');
+    await this.sessions.revoke(token);
+    await this.audit.write({
+      actorType: 'PLATFORM',
+      actorId: platformUserId,
+      action: 'platform.logout',
+      reason: 'Platform sign-out',
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+  }
+
   async setupMfa(platformUserId: string): Promise<{ secret: string; uri: string }> {
     const user = await this.prisma.platformUser.findUnique({
       where: { id: platformUserId },

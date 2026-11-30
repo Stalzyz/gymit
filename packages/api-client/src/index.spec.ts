@@ -134,4 +134,21 @@ describe('createApiClient', () => {
     expect(urls[8]).toBe('http://localhost:3001/api/v1/auth/mfa/setup');
     expect(urls[9]).toBe('http://localhost:3001/api/v1/auth/mfa/enable');
   });
+
+  it('exposes self-service session revocation routes', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+      jsonResponse({ data: { loggedOutAll: true } }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const api = createApiClient({ baseUrl: 'http://localhost:3001' });
+
+    await api.auth.logoutAll();
+    await api.platform.logout();
+
+    const calls = fetchMock.mock.calls;
+    expect(calls[0]?.[0]).toBe('http://localhost:3001/api/v1/auth/logout-all');
+    expect(calls[0]?.[1]?.method).toBe('POST');
+    expect(calls[1]?.[0]).toBe('http://localhost:3001/api/v1/super-admin/logout');
+    expect(calls[1]?.[1]?.method).toBe('POST');
+  });
 });

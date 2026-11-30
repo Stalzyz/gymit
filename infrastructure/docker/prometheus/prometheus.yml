@@ -1,0 +1,64 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+  external_labels:
+    # Deployment-time residency marker. Keep this value inside India; the
+    # deployment gate in docs/runbooks/DEPLOYMENT.md rejects other regions.
+    deployment_region: india
+    service: gym-saas
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['alertmanager:9093']
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # The API exposes aggregate-only text metrics on the private network.
+  - job_name: gym-api-metrics
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['api:3001']
+
+  # Blackbox probes call /health through the same path operators use. The
+  # probe also drives the API's health_check_status gauges for DB and Redis.
+  - job_name: gym-api-health
+    metrics_path: /probe
+    params:
+      module: [http_health_2xx]
+    static_configs:
+      - targets: ['http://api:3001/health']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # ClamAV has no HTTP exporter; a TCP connect probe proves the sidecar accepts
+  # INSTREAM connections on the port the API hook uses.
+  - job_name: clamav-tcp
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets: ['clamav:3310']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  - job_name: blackbox-exporter
+    static_configs:
+      - targets: ['blackbox-exporter:9115']

@@ -1,0 +1,94 @@
+groups:
+  - name: gym-saas-api
+    rules:
+      - alert: ApiScrapeDown
+        expr: up{job="gym-api-metrics"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "API metrics endpoint unreachable"
+          description: "Prometheus cannot scrape api:3001/metrics for 1 minute."
+          runbook: "docs/runbooks/MONITORING.md"
+
+      - alert: ApiHealthProbeFailing
+        expr: probe_success{job="gym-api-health"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: "API /health probe failing"
+          description: "GET /health did not return 200 with status ok for 2 minutes."
+          runbook: "docs/runbooks/DEPLOYMENT.md"
+
+      - alert: ApiErrorRateHigh
+        expr: |
+          sum(rate(http_errors_total[5m]))
+            / clamp_min(sum(rate(http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "API 4xx/5xx ratio above 5%"
+          description: "Error ratio sustained for 5 minutes. Check logs with docker compose logs api."
+          runbook: "docs/runbooks/MONITORING.md"
+
+      - alert: ApiLatencyHigh
+        expr: probe_duration_seconds{job="gym-api-health"} > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "API /health latency above 500 ms"
+          description: "Health probe duration stayed above 500 ms for 5 minutes."
+          runbook: "docs/runbooks/MONITORING.md"
+
+      - alert: ApiInFlightSaturation
+        expr: http_requests_in_flight > 100
+        for: 5m
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: "API in-flight requests above 100"
+          description: "Concurrency saturation proxy; correlate with load-test results."
+          runbook: "docs/runbooks/MONITORING.md"
+
+  - name: gym-saas-dependencies
+    rules:
+      - alert: RedisUnavailable
+        expr: health_check_status{dependency="redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: redis
+        annotations:
+          summary: "API reports Redis unavailable"
+          description: "health_check_status for Redis has been 0 for 2 minutes."
+          runbook: "docs/runbooks/MONITORING.md"
+
+      - alert: PostgresUnavailable
+        expr: health_check_status{dependency="database"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: postgres
+        annotations:
+          summary: "API reports PostgreSQL unavailable"
+          description: "health_check_status for database has been 0 for 2 minutes."
+          runbook: "docs/runbooks/BACKUP_RESTORE.md"
+
+      - alert: ClamAvUnavailable
+        expr: probe_success{job="clamav-tcp"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          service: clamav
+        annotations:
+          summary: "ClamAV sidecar not accepting connections"
+          description: "TCP probe to clamav:3310 failed for 2 minutes; uploads must fail closed."
+          runbook: "docs/runbooks/SECURITY_OPERATIONS.md"

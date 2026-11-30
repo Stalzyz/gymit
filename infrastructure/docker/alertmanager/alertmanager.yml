@@ -1,0 +1,30 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname', 'service']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: ops-webhook
+  routes:
+    - receiver: ops-webhook
+      matchers:
+        - severity=~"critical|warning"
+      continue: false
+
+receivers:
+  - name: ops-webhook
+    webhook_configs:
+      # Replace with the on-call webhook URL kept in .env.production before rollout.
+      # The placeholder is deliberately unusable so alerts never leave the region by accident.
+      - url: 'https://hooks.example.invalid/gym-saas/alerts'
+        send_resolved: true
+  - name: 'null'
+
+inhibit_rules:
+  - source_matchers:
+      - severity="critical"
+    target_matchers:
+      - severity="warning"
+    equal: ['service']

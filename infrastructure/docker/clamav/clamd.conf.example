@@ -1,0 +1,16 @@
+# Reference configuration for a standalone clamd (not mounted by Compose).
+# The official Docker image in docker-compose.yml applies the same values via
+# CLAMD_CONF_* environment variables, which is safer because it preserves the
+# image defaults elsewhere. Do not copy this file into the container unless you
+# intend to own the whole clamd configuration.
+
+TCPAddr 0.0.0.0
+TCPSocket 3310
+
+MaxThreads 8
+MaxFileSize 10M
+# StreamMaxLength must exceed the largest uploaded object (10 MB + framing).
+StreamMaxLength 11M
+
+SelfCheck 3600
+LogTime yes

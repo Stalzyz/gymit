@@ -1,0 +1,18 @@
+# Build context is the repository root for every Dockerfile.
+.git
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/out
+**/*.tsbuildinfo
+coverage
+playwright-report
+test-results
+*.log
+
+# Never bake local environment files or TLS material into an image.
+.env
+.env.*
+!.env.production.example
+infrastructure/docker/nginx/certs

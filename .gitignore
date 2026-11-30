@@ -1,0 +1,28 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# environment and secrets
+.env
+.env.*
+!.env.example
+!.env.production.example
+!.env.grafana.example
+
+# local state
+coverage/
+playwright-report/
+test-results/
+*.log
+.DS_Store
+
+# infrastructure volumes and deployed TLS material
+.infra/
+infrastructure/docker/nginx/certs/

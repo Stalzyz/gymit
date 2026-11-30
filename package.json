@@ -1,0 +1,58 @@
+{
+  "name": "gym-saas",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Multi-tenant gym management SaaS",
+  "packageManager": "pnpm@9.15.9",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "9.15.9",
+      "onFail": "warn"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/dev-tools.mjs build:packages",
+    "build:packages": "node scripts/dev-tools.mjs build:packages",
+    "dev": "node scripts/with-env.mjs ./node_modules/.bin/nest start --watch",
+    "lint": "node scripts/dev-tools.mjs lint",
+    "typecheck": "node scripts/dev-tools.mjs typecheck",
+    "test": "node scripts/dev-tools.mjs test",
+    "check": "node scripts/dev-tools.mjs check",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "prisma:generate": "node scripts/with-env.mjs ./node_modules/.bin/prisma generate",
+    "prisma:validate": "node scripts/with-env.mjs ./node_modules/.bin/prisma validate",
+    "prisma:migrate": "node scripts/with-env.mjs ./node_modules/.bin/prisma migrate dev",
+    "prisma:deploy": "node scripts/with-env.mjs ./node_modules/.bin/prisma migrate deploy",
+    "db:verify": "node scripts/with-env.mjs ./node_modules/.bin/prisma db execute --file ../../scripts/verify-tenant-isolation.sql --schema prisma/schema.prisma",
+    "smoke:phase2": "node scripts/with-env.mjs node ../../scripts/phase2-smoke.mjs",
+    "smoke:phase3": "node scripts/with-env.mjs node ../../scripts/phase3-smoke.mjs",
+    "smoke:phase4": "node scripts/with-env.mjs node ../../scripts/phase4-smoke.mjs",
+    "smoke:phase5": "node scripts/with-env.mjs node ../../scripts/phase5-smoke.mjs",
+    "smoke:phase6": "node scripts/with-env.mjs node ../../scripts/phase6-smoke.mjs",
+    "smoke:phase7": "node scripts/with-env.mjs node ../../scripts/phase7-smoke.mjs",
+    "smoke:phase8": "node scripts/with-env.mjs node ../../scripts/phase8-smoke.mjs",
+    "smoke:phase9": "node scripts/with-env.mjs node ../../scripts/phase9-smoke.mjs",
+    "load:test": "node scripts/load-test.mjs",
+    "platform:bootstrap": "node scripts/with-env.mjs node scripts/bootstrap-platform-user.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.19.0",
+    "eslint": "^9.19.0",
+    "globals": "^15.14.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.22.0"
+  },
+  "//": "Prisma 6 pins effect 3.21.0 and deepmerge-ts 7.1.5 inside the CLI-only @prisma/config package. The advisory code paths (Schema.TemplateLiteral ReDoS and recursive-merge stack exhaustion) are not reachable from this application's generated Prisma Client at runtime, so these are documented false positives in the build-time config loader. Patched transitive versions are forced below while app runtime dependencies stay unchanged.",
+  "pnpm": {
+    "overrides": {
+      "@prisma/config>effect": "3.22.5",
+      "@prisma/config>deepmerge-ts": "8.0.2"
+    }
+  }
+}

@@ -1,0 +1,38 @@
+import type { Member, Outlet, TrainerView } from '@gym-saas/types';
+import { messageOf, serverApi } from '../../../../lib/api';
+import TrainerBuilder from './trainer-builder';
+
+export const dynamic = 'force-dynamic';
+
+export default async function TrainersPage() {
+  const api = await serverApi();
+  let trainers: TrainerView[] = [];
+  let outlets: Outlet[] = [];
+  let members: Member[] = [];
+  const errors: string[] = [];
+
+  try {
+    trainers = await api.fitness.trainers.list();
+  } catch (cause) {
+    errors.push(messageOf(cause));
+  }
+  try {
+    outlets = await api.outlets.list();
+  } catch (cause) {
+    errors.push(messageOf(cause));
+  }
+  try {
+    members = (await api.members.list({ limit: 100 })).data;
+  } catch (cause) {
+    errors.push(messageOf(cause));
+  }
+
+  return (
+    <TrainerBuilder
+      initialTrainers={trainers}
+      outlets={outlets}
+      members={members.map(({ id, name, memberCode }) => ({ id, name, memberCode }))}
+      initialError={errors.length ? errors.join(' ') : null}
+    />
+  );
+}

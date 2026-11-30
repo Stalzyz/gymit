@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gym
+          POSTGRES_PASSWORD: change-me-owner
+          POSTGRES_DB: gym_saas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gym -d gym_saas"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://gym:change-me-owner@127.0.0.1:5432/gym_saas?schema=public
+      APP_DATABASE_URL: postgresql://gym_app:change-me-app@127.0.0.1:5432/gym_saas?schema=public
+      PLATFORM_DATABASE_URL: postgresql://gym_platform:change-me-platform@127.0.0.1:5432/gym_saas?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      API_BASE_URL: http://localhost:3001
+      WEB_BASE_URL: http://localhost:3000
+      PORT: 3001
+      APP_COOKIE_DOMAIN: localhost
+      SESSION_SECRET: ci-session-secret-at-least-16-chars
+      ENCRYPTION_MASTER_KEY: ci-encryption-key-at-least-16-chars
+      PGPASSWORD: change-me-owner
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_USER: gym
+      POSTGRES_DB: gym_saas
+      APP_DB_ROLE: gym_app
+      APP_DB_PASSWORD: change-me-app
+      PLATFORM_DB_ROLE: gym_platform
+      PLATFORM_DB_PASSWORD: change-me-platform
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies (high/critical block the build)
+        run: pnpm audit --audit-level=high
+
+      - name: Validate and generate Prisma client
+        run: |
+          pnpm prisma:validate
+          pnpm prisma:generate
+
+      - name: Lint, typecheck and unit tests
+        run: pnpm check
+
+      - name: Bootstrap database roles
+        run: sh infrastructure/docker/postgres/init/01-app-role.sh
+
+      - name: Apply migrations from empty database
+        run: pnpm prisma:deploy
+
+      - name: Verify tenant isolation constraints and RLS behaviour
+        run: pnpm db:verify
+
+      - name: Build applications
+        env:
+          NODE_ENV: production
+        run: |
+          pnpm --filter @gym-saas/api build
+          pnpm --filter @gym-saas/worker build
+          pnpm --filter @gym-saas/admin build
+          pnpm --filter @gym-saas/member-pwa build
+
+      - name: Smoke test /health against real Postgres and Redis
+        run: |
+          (cd apps/api && node dist/main.js > /tmp/gym-api.log 2>&1) &
+          curl --retry 20 --retry-delay 1 --retry-connrefused --fail \
+            http://127.0.0.1:3001/health -o /tmp/gym-health.json
+          cat /tmp/gym-health.json
+          node -e "const r=require('/tmp/gym-health.json'); if (r.data.status !== 'ok' || !r.data.checks.database.ok || !r.data.checks.redis.ok) { console.error('health check failed'); process.exit(1); }"

@@ -1,0 +1,325 @@
+name: gym-saas
+
+# Local development (Postgres / Redis / S3Mock / Mailpit) remains the default:
+# `docker compose up -d` starts only these services. Production app, edge and
+# monitoring services are behind the `prod` profile:
+#   docker compose --profile prod up -d
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gym}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-owner}
+      POSTGRES_DB: ${POSTGRES_DB:-gym_saas}
+      APP_DB_ROLE: ${APP_DB_ROLE:-gym_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-change-me-app}
+      PLATFORM_DB_ROLE: ${PLATFORM_DB_ROLE:-gym_platform}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD:-change-me-platform}
+    ports:
+      # 5433 avoids collisions with a native PostgreSQL installation on the host.
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gym} -d ${POSTGRES_DB:-gym_saas}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # S3-compatible local storage. MinIO's public images are no longer available
+  # from the standard registries; S3Mock is a dev/test-only replacement.
+  s3mock:
+    image: adobe/s3mock:latest
+    restart: unless-stopped
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_ROOT: /s3mockroot
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${S3_BUCKET:-gym-saas-local}
+      SPRING_PROFILES_ACTIVE: actuator
+    ports:
+      - "9090:9090"
+      - "9191:9191"
+    volumes:
+      - s3mock-data:/s3mockroot
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/favicon.ico"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8025/"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Production profile: application services.
+  # Secrets come only from .env.production (see .env.production.example). No
+  # application container has its ports published to the host; nginx is the edge.
+  # ---------------------------------------------------------------------------
+  api:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      API_BASE_URL: http://api:3001
+      TZ: Asia/Kolkata
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clamav:
+        condition: service_started
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  worker:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      NODE_ENV: production
+      API_BASE_URL: http://api:3001
+      TZ: Asia/Kolkata
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # BullMQ workers have no HTTP surface; liveness is the process and the
+    # dependency signals are alerted from API /health metrics.
+
+  admin:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args:
+        API_BASE_URL: http://api:3001
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      NODE_ENV: production
+      API_BASE_URL: http://api:3001
+      TZ: Asia/Kolkata
+    depends_on:
+      api:
+        condition: service_started
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  member-pwa:
+    profiles: ["prod"]
+    build:
+      context: .
+      dockerfile: apps/member-pwa/Dockerfile
+      args:
+        API_BASE_URL: http://api:3001
+    restart: unless-stopped
+    env_file:
+      - path: .env.production
+        required: false
+    environment:
+      NODE_ENV: production
+      API_BASE_URL: http://api:3001
+      TZ: Asia/Kolkata
+    depends_on:
+      api:
+        condition: service_started
+    expose:
+      - "3100"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3100/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # ---------------------------------------------------------------------------
+  # Edge, malware scanning and monitoring.
+  # ---------------------------------------------------------------------------
+  nginx:
+    profiles: ["prod"]
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./infrastructure/docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./infrastructure/docker/nginx/snippets:/etc/nginx/snippets:ro
+      - ./infrastructure/docker/nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - api
+      - admin
+      - member-pwa
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:80/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  clamav:
+    profiles: ["prod"]
+    image: clamav/clamav:1.4_base
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Kolkata
+      CLAMD_CONF_TCPAddr: 0.0.0.0
+      CLAMD_CONF_TCPSocket: "3310"
+      CLAMD_CONF_MaxThreads: "8"
+      CLAMD_CONF_MaxFileSize: 10M
+      CLAMD_CONF_StreamMaxLength: 11M
+      FRESHCLAM_CONF_Checks: "12"
+    ports:
+      # Host binding is loopback-only: operators may verify scans locally, but
+      # the sidecar is not reachable from other hosts.
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav-data:/var/lib/clamav
+    # The official image ships its own clamd ping healthcheck and waits for
+    # signature loading; do not override it here.
+
+  prometheus:
+    profiles: ["prod"]
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "${PROMETHEUS_PORT:-9095}:9090"
+    volumes:
+      - ./infrastructure/docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/docker/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - api
+      - clamav
+      - alertmanager
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  blackbox-exporter:
+    profiles: ["prod"]
+    image: prom/blackbox-exporter:v0.25.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/blackbox_exporter/config.yml
+    ports:
+      - "${BLACKBOX_PORT:-9115}:9115"
+    volumes:
+      - ./infrastructure/docker/prometheus/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9115/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  alertmanager:
+    profiles: ["prod"]
+    image: prom/alertmanager:v0.28.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "${ALERTMANAGER_PORT:-9096}:9093"
+    volumes:
+      - ./infrastructure/docker/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9093/-/healthy || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  grafana:
+    profiles: ["prod"]
+    image: grafana/grafana:11.5.0
+    restart: unless-stopped
+    env_file:
+      - path: .env.grafana
+        required: false
+    environment:
+      GF_SERVER_HTTP_PORT: "3000"
+    ports:
+      - "${GRAFANA_PORT:-3003}:3000"
+    volumes:
+      - ./infrastructure/docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  postgres-data:
+  redis-data:
+  s3mock-data:
+  clamav-data:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:

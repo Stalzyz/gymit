@@ -1,0 +1,13 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Prisma 6 pins effect 3.21.0 and deepmerge-ts 7.1.5 inside the CLI-only
+# @prisma/config package. The advisory code paths (Schema.TemplateLiteral ReDoS
+# and recursive-merge stack exhaustion) are not reachable from the generated
+# Prisma Client at runtime, so these are documented false positives in the
+# build-time config loader. Patched versions are forced without touching app code.
+# Mirrored in package.json "pnpm.overrides" for pnpm 9 compatibility.
+overrides:
+  '@prisma/config>effect': 3.22.5
+  '@prisma/config>deepmerge-ts': 8.0.2

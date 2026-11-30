@@ -55,27 +55,36 @@ export function DashboardNav() {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <nav aria-label="Operations" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+    <nav aria-label="Operations" className="space-y-6">
       {GROUPS.map((group) => (
-        <div key={group.label} className="flex items-center gap-1.5">
-          <span className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{group.label}</span>
-          {group.items.map((item) => {
-            const active = item.href === activeHref;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? 'page' : undefined}
-                className={`min-h-11 rounded-full border px-3 py-2 transition ${
-                  active
-                    ? 'border-accent bg-accent/10 text-accent'
-                    : 'border-transparent text-slate-300 hover:border-white/10 hover:text-accent'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
+        <div key={group.label}>
+          <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            {group.label}
+          </p>
+          <ul className="mt-2 space-y-1">
+            {group.items.map((item) => {
+              const active = item.href === activeHref;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition ${
+                      active
+                        ? 'border-accent/40 bg-accent/10 text-accent'
+                        : 'border-transparent text-slate-300 hover:border-white/10 hover:bg-white/5 hover:text-accent'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-slate-600'}`}
+                    />
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       ))}
     </nav>

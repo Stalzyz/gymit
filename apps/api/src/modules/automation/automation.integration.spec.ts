@@ -514,28 +514,35 @@ describe('automation API (real Postgres + Redis + BullMQ)', () => {
         .set('Idempotency-Key', idem())
         .send({});
 
-      const event = await http()
-        .post('/api/v1/automation/events')
-        .set('Origin', harness.origin)
-        .set('Cookie', cookie)
-        .set('Idempotency-Key', idem())
-        .send({
-          eventId: randomUUID(), type: 'automation.retry.test', version: 1,
-          occurredAt: new Date().toISOString(),
-          entity: { type: 'test_event', id: randomUUID() }, payload: {},
-        });
-      const executionId = bodyData<{ executionIds: string[] }>(event).executionIds[0]!;
+      const queue = harness.app.get(AutomationQueueService);
+      await queue.pauseWorker();
+      let executionId: string;
+      try {
+        const event = await http()
+          .post('/api/v1/automation/events')
+          .set('Origin', harness.origin)
+          .set('Cookie', cookie)
+          .set('Idempotency-Key', idem())
+          .send({
+            eventId: randomUUID(), type: 'automation.retry.test', version: 1,
+            occurredAt: new Date().toISOString(),
+            entity: { type: 'test_event', id: randomUUID() }, payload: {},
+          });
+        executionId = bodyData<{ executionIds: string[] }>(event).executionIds[0]!;
 
-      await waitFor(async () => {
-        const step = await harness.owner.automationExecutionStep.findFirst({
-          where: { organizationId: owner.organizationId, executionId, nodeId: 'hook' },
+        await waitFor(async () => {
+          const step = await harness.owner.automationExecutionStep.findFirst({
+            where: { organizationId: owner.organizationId, executionId, nodeId: 'hook' },
+          });
+          return step?.status === 'PENDING' ? step : null;
         });
-        return step?.status === 'PENDING' ? step : null;
-      });
-      await harness.owner.automationExecutionStep.updateMany({
-        where: { organizationId: owner.organizationId, executionId, nodeId: 'hook' },
-        data: { attempt: AUTOMATION_MAX_ATTEMPTS - 1 },
-      });
+        await harness.owner.automationExecutionStep.updateMany({
+          where: { organizationId: owner.organizationId, executionId, nodeId: 'hook' },
+          data: { attempt: AUTOMATION_MAX_ATTEMPTS - 1, dueAt: null },
+        });
+      } finally {
+        await queue.resumeWorker();
+      }
 
       await waitFor(async () => {
         const row = await harness.owner.automationExecution.findFirst({

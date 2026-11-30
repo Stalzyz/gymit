@@ -100,6 +100,15 @@ export class AutomationQueueService implements OnModuleInit, OnModuleDestroy {
     await this.executionQueue?.drain(true);
   }
 
+  /** Test-only gate so a retry test can set terminal state before the job runs. */
+  async pauseWorker(): Promise<void> {
+    await this.executionWorker?.pause();
+  }
+
+  async resumeWorker(): Promise<void> {
+    await this.executionWorker?.resume();
+  }
+
   async scheduleExecution(input: ScheduleInput): Promise<void> {
     const queue = this.executionQueue;
     if (!queue) throw new Error('AUTOMATION_QUEUE_NOT_READY');

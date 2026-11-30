@@ -28,6 +28,14 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+        options: >-
+          --health-cmd "wget --no-verbose --tries=1 --spider http://localhost:8025/"
+          --health-interval 5s --health-timeout 3s --health-retries 10
 
     env:
       NODE_ENV: test
@@ -35,6 +43,8 @@ jobs:
       APP_DATABASE_URL: postgresql://gym_app:change-me-app@127.0.0.1:5432/gym_saas?schema=public
       PLATFORM_DATABASE_URL: postgresql://gym_platform:change-me-platform@127.0.0.1:5432/gym_saas?schema=public
       REDIS_URL: redis://127.0.0.1:6379
+      SMTP_URL: smtp://127.0.0.1:1025
+      MAILPIT_WEB: http://127.0.0.1:8025
       API_BASE_URL: http://localhost:3001
       WEB_BASE_URL: http://localhost:3000
       PORT: 3001

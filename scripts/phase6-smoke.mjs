@@ -65,10 +65,21 @@ async function call(method, path, body, options = {}) {
   return { status: response.status, payload, response };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 const idem = () => randomUUID();
 const writeHeaders = () => ({ 'Idempotency-Key': idem() });
 const prisma = new PrismaClient();
 const suffix = randomUUID().slice(0, 8);
+const password = 'SmokeTest-Passphrase-2026';
 const phoneSeed = Number(BigInt(`0x${suffix}`) % 1_000_000_000n);
 const phone = (prefix, offset) => `${prefix}${String(phoneSeed + offset).padStart(9, '0').slice(-9)}`;
 
@@ -82,13 +93,14 @@ try {
   const registered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 6 Smoke Owner',
     email: `smoke6-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Smoke Org 6 ${suffix}`,
   }, {
     expect: 201,
     check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
   });
   const orgId = registered.payload.data.organizations[0].organizationId;
+  await verifyAndLogin(registered.payload.data.user.email, password, { jarName: 'a' });
   assert(jars.get('a').has('gym_access'), 'access cookie issued');
 
   const outlets = await call('GET', '/api/v1/outlets', undefined, { expect: 200 });
@@ -127,12 +139,13 @@ try {
   // The invitation token is only delivered by mail, so the smoke finishes the
   // invited trainer's org membership directly (allowed Prisma setup), then
   // selects that organization through the real session API.
-  await call('POST', '/api/v1/auth/register', {
+  const trainerRegistered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 6 Trainer',
     email: trainerEmail,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Trainer Own Org ${suffix}`,
   }, { expect: 201, jarName: 'trainer' });
+  await verifyAndLogin(trainerRegistered.payload.data.user.email, password, { jarName: 'trainer' });
   const trainerUser = await prisma.user.findUniqueOrThrow({ where: { email: trainerEmail } });
   const trainerMembership = await prisma.organizationUser.create({
     data: {
@@ -399,12 +412,13 @@ try {
   });
 
   // --- Tenant isolation -----------------------------------------------------
-  await call('POST', '/api/v1/auth/register', {
+  const other = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 6 Other',
     email: `smoke6-other-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Other Org 6 ${suffix}`,
   }, { expect: 201, jarName: 'b' });
+  await verifyAndLogin(other.payload.data.user.email, password, { jarName: 'b' });
   await call('GET', `/api/v1/fitness/classes/${classId}`, undefined, {
     expect: 404,
     jarName: 'b',

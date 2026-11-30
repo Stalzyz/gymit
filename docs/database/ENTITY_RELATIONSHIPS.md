@@ -49,6 +49,11 @@ plain relation, read it as `(id, organization_id)`.
 `platform_recovery_codes`, `platform_webhook_events`, `idempotency_keys` (keyed by org scope but
 pooled globally), `audit_logs` (carries optional org id for reporting).
 
+OTP challenges are **not** a durable SQL table: they live only in Redis (`otp:challenge:*`,
+`otp:recipient:*`, `otp:resend:*`, `otp:rate:*`) with hashed codes, five-minute expiry, five
+attempts, a 60-second resend cooldown and single-use consumption. There is no SMS OTP channel or
+SMS database field.
+
 Phase 8 platform accounting tables are deliberately outside tenant RLS:
 `platform_ledger_entries` and `platform_webhook_events` have no tenant RLS policy and no `gym_app`
 grant; only `gym_platform` writes them. Among the new billing tables, `gym_app` can read only
@@ -109,7 +114,7 @@ erDiagram
 | `organizations` | `id`, `name`, `slug` **globally unique**, `status` (TRIAL/ACTIVE/PAST_DUE/SUSPENDED), `timezone`, `currency`, `logo_url`, `state_code` (for GST), `deleted_at`, `retention_expires_at` (platform-only churn lifecycle, 90-day retention) |
 | `organization_settings` | `organization_id UNIQUE`, `settings_json` (branding, membership rules, invoice prefix, working hours) |
 | `organization_domains` | `organization_id`, `domain UNIQUE`, `verified_at`; unused in v1 except reserved subdomain |
-| `users` | `email UNIQUE`, `phone UNIQUE`, `password_hash`, `status`, `last_login_at`; global identity; `mfa_enabled`, `mfa_secret_encrypted` for optional owner/staff MFA |
+| `users` | `email UNIQUE`, `password_hash`, `status`, `last_login_at`; global identity; `email_verified_at` (Prisma `emailVerifiedAt`, mandatory email OTP verification), `whatsapp_number`, `whatsapp_verified_at` (optional, previously verified/linked numbers only), `google_subject UNIQUE` (set after code + PKCE exchange); `mfa_enabled`, `mfa_secret_encrypted` for optional owner/staff MFA. No SMS OTP field and no durable OTP table |
 | `user_recovery_codes` | `userId`, `codeHash UNIQUE`, `usedAt`; hashed single-use recovery codes for user MFA |
 | `platform_users` | separate table, `mfa_secret_encrypted`, `mfa_enabled`; platform staff only, `SUPER_ADMIN` MFA mandatory and `SUPPORT` not gated |
 | `platform_recovery_codes` | `platformUserId`, `codeHash UNIQUE`, `usedAt`; hashed single-use recovery codes for platform MFA |
@@ -129,7 +134,10 @@ erDiagram
 | `platform_webhook_events` | platform-only, no tenant RLS policy and no `gym_app` grant; `UNIQUE (provider, event_id)`, `payload_hash`, `processed_at`; event-id dedupe for renewal webhooks |
 
 **Distinction to preserve:** `users` are global identities; `organization_users` is the
-tenancy edge. Role assignments and outlet access both carry `organization_id`.
+tenancy edge. Role assignments and outlet access both carry `organization_id`. The additive
+auth-contact migration adds the verification columns to `users` and tenant `members`; a unique
+index on `users.google_subject` allows one linked Google identity per global user. Registration
+requires email OTP verification but a skipped WhatsApp verification never blocks provisioning.
 
 ---
 
@@ -173,7 +181,7 @@ stateDiagram-v2
 
 | Table | Key fields / constraints |
 | --- | --- |
-| `members` | `UNIQUE (organization_id, member_code)`, `outlet_id`, `name`, `phone`, `email`, `gender`, `dob`, `status`, `joined_at`, `deleted_at`, optional `user_id` for PWA login |
+| `members` | `UNIQUE (organization_id, member_code)`, `outlet_id`, `name`, `phone`, `email`, `email_verified_at`, `whatsapp_number`, `whatsapp_verified_at`, `gender`, `dob`, `status`, `joined_at`, `deleted_at`, optional `user_id` for PWA login. Tenant-scoped equivalents of the global auth-contact columns; no SMS OTP field |
 | `member_profiles` | `UNIQUE (organization_id, member_id)`, address, emergency contact, `medical_notes` (restricted), goals |
 | `member_documents` | `file_key`, `document_type`, `verified_at` |
 | `member_tags` / assignments | `UNIQUE (organization_id, name)` / `UNIQUE (organization_id, member_id, tag_id)` |
@@ -521,7 +529,11 @@ five composite FKs and fourteen uniqueness/lookup indexes. A fresh 13-migration 
 `db:verify` passed at the Phase 7 gate on both the primary and throwaway databases. Phase 8 adds the
 billing, MFA and grant tables in §3 and §8 with three more migrations (16 total); `db:verify`,
 schema-isolation checks and the Phase 2–8 regression smokes pass with them. Phase 8 integration
-tests, live smoke and all app builds pass. The remaining items below are open for later phases.
+tests, live smoke and all app builds pass. The additive auth-contact migration adds
+`email_verified_at`, `whatsapp_number`, `whatsapp_verified_at` and `google_subject` to `users`, plus
+the equivalent email/WhatsApp verification columns to tenant `members`; it adds no OTP, SMS or
+other auth-challenge table because those challenges are Redis-only. The remaining items below are
+open for later phases.
 
 | # | Question | Decision | Status |
 | --- | --- | --- | --- |
@@ -538,3 +550,4 @@ tests, live smoke and all app builds pass. The remaining items below are open fo
 | D11 | SaaS billing timeline | 14-day trial unless plan/coupon overrides, 7-day grace after failed renewal, cancellation at period end; entitlements and usage limits enforced per route, legacy tenants keep full access | Resolved in Phase 8 |
 | D12 | Platform accounting isolation | `gym_platform` writes coupons/invoices/usage/ledger/webhook events; `gym_app` reads only RLS-protected invoices/usage and has no grant on `platform_ledger_entries`/`platform_webhook_events` | Resolved in Phase 8 |
 | D13 | Per-org custom domains | Deferred; slug-based subdomains only | Deferred in Phase 8 |
+| D14 | Auth contact storage | Additive verification/link columns on global `users` and tenant `members`; hashed OTP challenges stay in Redis with five-minute expiry, five attempts, 60-second resend cooldown and single use; no SMS OTP field or table | Resolved for the current auth contract |

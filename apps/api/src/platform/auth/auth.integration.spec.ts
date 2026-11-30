@@ -25,7 +25,7 @@ describe('Phase 1 authentication (real Postgres + Redis)', () => {
   const register = async () => {
     const suffix = randomUUID().slice(0, 8);
     const email = `phase1-${suffix}@example.invalid`;
-    const response = await request(harness.app.getHttpServer())
+    const registration = await request(harness.app.getHttpServer())
       .post('/api/v1/auth/register')
       .set('Origin', harness.origin)
       .send({
@@ -34,7 +34,19 @@ describe('Phase 1 authentication (real Postgres + Redis)', () => {
         password: PASSWORD,
         organizationName: `Gym ${suffix}`,
       });
-    expect(response.status).toBe(201);
+    expect(registration.status).toBe(201);
+
+    // Registration intentionally issues no session. The OTP flow is covered in
+    // auth-otp.integration.spec.ts; these session tests need a verified identity.
+    await harness.owner.user.update({
+      where: { email },
+      data: { emailVerifiedAt: new Date() },
+    });
+    const response = await request(harness.app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('Origin', harness.origin)
+      .send({ email, password: PASSWORD });
+    expect(response.status).toBe(200);
     return { response, email };
   };
 

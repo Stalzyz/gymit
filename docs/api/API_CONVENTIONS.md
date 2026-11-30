@@ -60,6 +60,11 @@ Rules:
   metadata is enforced per route. A tenant with no subscription row keeps full access.
 - Gym owner/staff MFA is optional (`/auth/mfa/*`); platform `SUPER_ADMIN` calls require MFA and
   return `MFA_REQUIRED` when the second factor is missing. `SUPPORT` is not MFA-gated.
+- `AUTH_PASSWORD_LOGIN_ENABLED` (default `false` in production; CI/test opt in) gates **all**
+  interactive auth flows — password login/registration/recovery, email OTP request/resend/verify
+  and Google start — for staff, members and super admins, not just password login. OTP routes are
+  anonymous but fail closed behind the same flag and apply explicit rate limits. `refresh`,
+  `logout`, `logout-all`, `me` and MFA management remain available so sessions can be cleaned up.
 
 ---
 
@@ -127,15 +132,15 @@ Files (PDF/CSV) are the only non-enveloped responses.
 
 | Status | Meaning | Example codes |
 | --- | --- | --- |
-| 400 | Malformed/invalid input | `VALIDATION_ERROR`, `INVALID_DATE_RANGE` |
+| 400 | Malformed/invalid input | `VALIDATION_ERROR`, `INVALID_DATE_RANGE`, `OTP_INVALID`, `OTP_EXPIRED`, `OTP_ALREADY_USED`, `OTP_RESEND_COOLDOWN`, `OTP_TOO_MANY_ATTEMPTS` |
 | 401 | Not authenticated or session expired | `UNAUTHENTICATED`, `SESSION_EXPIRED`, `INVALID_CREDENTIALS` |
-| 403 | Authenticated but not allowed | `TENANT_ACCESS_DENIED`, `OUTLET_ACCESS_DENIED`, `PERMISSION_DENIED`, `SUBSCRIPTION_INACTIVE`, `MFA_REQUIRED` |
+| 403 | Authenticated but not allowed | `TENANT_ACCESS_DENIED`, `OUTLET_ACCESS_DENIED`, `PERMISSION_DENIED`, `SUBSCRIPTION_INACTIVE`, `MFA_REQUIRED`, `PASSWORD_LOGIN_DISABLED` |
 | 404 | Not found in this tenant | `MEMBER_NOT_FOUND`, `INVOICE_NOT_FOUND` |
 | 409 | Conflict with current state | `MEMBER_CODE_EXISTS`, `DUPLICATE_CHECKIN`, `MEMBERSHIP_STATE_INVALID`, `IDEMPOTENCY_CONFLICT` |
 | 422 | Business rule failed | `INSUFFICIENT_PAYMENT`, `CLASS_FULL`, `TEMPLATE_NOT_APPROVED` |
 | 429 | Rate limited | `RATE_LIMITED` |
 | 500 | Unexpected | `INTERNAL_ERROR` (no details that aid an attacker) |
-| 503 | Dependency unavailable | `SERVICE_UNAVAILABLE` |
+| 503 | Dependency unavailable / provider not configured | `SERVICE_UNAVAILABLE`, `PROVIDER_NOT_CONFIGURED`, `WHATSAPP_AUTH_PROVIDER_ERROR` |
 
 A central exception filter maps domain errors to these codes. Controllers do not build error
 responses by hand.
@@ -180,6 +185,8 @@ per-module detail is in the architecture brief.
 POST   /auth/register                 POST /auth/login              POST /auth/logout
 POST   /auth/logout-all               POST /auth/refresh            POST /auth/forgot-password
 POST   /auth/reset-password           GET  /auth/me                 POST /auth/switch-organization
+POST   /auth/otp/request               POST /auth/otp/resend        POST /auth/otp/verify
+POST   /auth/google/start
 POST   /auth/mfa/setup                 POST /auth/mfa/enable
 POST   /auth/mfa/disable               # login accepts code / recoveryCode
 GET    /organizations                 POST /organizations
@@ -191,13 +198,29 @@ GET    /roles                         POST /roles                   PATCH /roles
 GET    /permissions
 ```
 
-Password-bearing endpoints (`/auth/login`, `/auth/register`, `/auth/forgot-password`,
-`/auth/reset-password`, `/member-invitations/*`, `/member/auth/login` and `/super-admin/login`)
-are blocked with `403 PASSWORD_LOGIN_DISABLED` while `AUTH_PASSWORD_LOGIN_ENABLED=false`.
-Refresh, account details, MFA management and all sign-out routes remain available so existing
-sessions can be cleaned up.
+`AUTH_PASSWORD_LOGIN_ENABLED` (default `false` in production; CI/test opt in) gates **all**
+interactive auth flows, not just password login: password login/registration/recovery, the
+anonymous OTP request/resend/verify routes and Google start for staff, members and super admins.
+Blocked calls return `403 PASSWORD_LOGIN_DISABLED`. OTP routes are anonymous but fail closed behind
+the same flag and enforce explicit per-recipient/IP rate limits plus a 60-second resend cooldown.
+WhatsApp OTP and Google start fail closed with `503 PROVIDER_NOT_CONFIGURED` when platform
+credentials or an approved `AUTHENTICATION` template are absent. Refresh, account details (`me`),
+MFA management and all sign-out routes remain available so existing sessions can be cleaned up.
 These are API paths; the UI route aliases are documented in
 `docs/architecture/SYSTEM_ARCHITECTURE.md`.
+
+Staff, member and platform OTP variants share one request/verify shape:
+`POST .../otp/request` accepts
+`{ audience: 'STAFF'|'MEMBER'|'PLATFORM', channel: 'EMAIL'|'WHATSAPP',
+purpose: 'EMAIL_VERIFICATION'|'PASSWORDLESS_LOGIN'|'PASSWORD_RECOVERY'|'WHATSAPP_VERIFICATION'|'WHATSAPP_LOGIN',
+email?, whatsappNumber? }` and returns `{ challengeId, maskedDestination, expiresAt, resendAt }`.
+`POST .../otp/resend` accepts `{ challengeId }`; `POST .../otp/verify` accepts
+`{ challengeId, code, mfaCode? }` (six-digit `code`; platform login also requires the existing
+TOTP/recovery second factor). Verification returns `{ verified: true }`, a recovery
+`{ accepted: true, resetToken }` or an issued session, depending on purpose. The plain code is
+never returned or stored — codes are hashed in Redis, expire after five minutes, allow five
+attempts and are single-use. Email is the primary recovery channel; WhatsApp is limited to
+previously verified/linked numbers.
 
 ### Members and operations
 
@@ -309,6 +332,7 @@ class schedule endpoint is deferred in v1, so all fitness reads require authenti
 ```
 POST /member-invitations             POST /member-invitations/accept
 POST /member/auth/login|/refresh|/logout   GET /member/auth/me
+POST /member/auth/otp/request|/resend|/verify   POST /member/auth/google/start
 GET/PATCH /member/profile            GET /member/card                 POST /member/qr
 GET /member/membership               GET /member/attendance           GET /member/payments
 GET /member/invoices                 POST /member/renewal/checkout
@@ -317,6 +341,7 @@ POST /member/classes/:id/book
 GET/POST /member/devices             DELETE /member/devices/:id
 GET/POST /member/support             GET/POST /member/referrals
 POST /super-admin/login               POST /super-admin/logout         POST /super-admin/mfa/setup
+POST /super-admin/otp/request|/resend|/verify
 POST /super-admin/mfa/enable          GET  /super-admin/organizations  GET /super-admin/audit-logs
 PATCH /super-admin/organizations/:id/suspend
 POST /super-admin/organizations/:id/reactivate|/soft-delete|/restore|/purge
@@ -417,3 +442,5 @@ POST /webhooks/email/:provider        POST /webhooks/devices/:provider
 | A8 | Messaging idempotency | Org-scoped `Idempotency-Key` on unified send and campaign sends; webhook event keys claimed in one tenant transaction | Resolved in Phase 4 |
 | A9 | Super Admin browser transport | Same-origin allowlisted BFF at `/api/platform/[...path]` for `/super-admin*` screens; no token to JavaScript | Resolved in Phase 8 |
 | A10 | Subscription warning channel | `X-Subscription-Warning` response header during `PAST_DUE` grace; no write lockout until grace ends | Resolved in Phase 8 |
+| A11 | Authentication channels | Email + password with mandatory email OTP verification, passwordless email OTP login and email OTP recovery; optional WhatsApp OTP only for previously verified/linked numbers and optional Google sign-in; no SMS OTP channel or field | Resolved for the current auth contract |
+| A12 | Auth fail-closed gate | `AUTH_PASSWORD_LOGIN_ENABLED=false` by default in production (CI/test opt in) gates all interactive auth flows, not only password login; refresh/logout/me remain available | Resolved for the current auth contract |

@@ -22,10 +22,9 @@ import {
   EnableUserMfaDto,
   ForgotPasswordDto,
   LoginDto,
-  RegisterDto,
-  ResetPasswordDto,
   SwitchOrganizationDto,
 } from './auth.dto';
+import { PasswordResetWithOtpDto, RegisterWithVerificationDto } from './otp.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -39,12 +38,16 @@ export class AuthController {
   @RequirePasswordLogin()
   async register(
     @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-    @Body() dto: RegisterDto,
+    @Body() dto: RegisterWithVerificationDto,
   ): Promise<unknown> {
     const result = await this.auth.register(dto, request.requestId);
-    this.cookies.setSessionCookies(response, result.tokens.accessToken, result.tokens.refreshToken);
-    return { user: result.user, organizations: result.organizations };
+    // No session cookie is issued: email verification is the first factor.
+    return {
+      user: result.user,
+      organizations: result.organizations,
+      verification: result.verification,
+      whatsappVerification: result.whatsappVerification,
+    };
   }
 
   @Post('login')
@@ -153,7 +156,7 @@ export class AuthController {
   @HttpCode(200)
   @AllowAnonymous()
   @RequirePasswordLogin()
-  resetPassword(@Body() dto: ResetPasswordDto): Promise<{ accepted: true }> {
-    return this.auth.resetPassword(dto);
+  resetPassword(@Req() request: Request, @Body() dto: PasswordResetWithOtpDto): Promise<{ accepted: true }> {
+    return this.auth.resetPassword(dto, request.requestId);
   }
 }

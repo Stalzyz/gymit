@@ -77,6 +77,16 @@ function accessCookie(response) {
   throw new Error('Access cookie was not issued');
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 async function webhook(path, body, signature, eventId) {
   const response = await fetch(`${BASE}${path}`, {
     method: 'POST',
@@ -93,6 +103,7 @@ async function webhook(path, body, signature, eventId) {
 
 const suffix = randomUUID().slice(0, 8);
 const digits = BigInt(`0x${suffix}`).toString().padStart(9, '6').slice(-9);
+const password = 'SmokeTest-Passphrase-2026';
 const prisma = new PrismaClient();
 
 try {
@@ -105,13 +116,14 @@ try {
   const registered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 3 Smoke',
     email: `smoke3-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Smoke Org 3 ${suffix}`,
   }, {
     expect: 201,
     check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
   });
   const org = registered.payload.data.organizations[0];
+  await verifyAndLogin(registered.payload.data.user.email, password);
   assert(jar.has('gym_access'), 'access cookie issued');
   // GST needs the seller state; set it directly on the throwaway org so the
   // smoke can assert exclusive CGST/SGST rather than a zero-tax invoice.
@@ -340,10 +352,11 @@ try {
   const other = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 3 Other',
     email: `smoke3-other-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Other Org 3 ${suffix}`,
   }, { expect: 201, useJar: false });
-  const otherCookie = accessCookie(other.response);
+  const otherLogin = await verifyAndLogin(other.payload.data.user.email, password, { useJar: false });
+  const otherCookie = accessCookie(otherLogin.response);
   await call('GET', `/api/v1/invoices/${firstId}`, undefined, {
     expect: 404,
     cookie: otherCookie,

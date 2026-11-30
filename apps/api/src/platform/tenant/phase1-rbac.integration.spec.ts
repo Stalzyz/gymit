@@ -119,16 +119,26 @@ describe('Phase 1 tenancy, RBAC and invitations (real Postgres + Redis)', () => 
     const token = new URL(invitationMail!.url).searchParams.get('token');
     expect(token).toBeTruthy();
 
+    const permVersionKey = `org:${owner.organizationId}:perm:version`;
+    const versionBefore = Number((await harness.redis!.client.get(permVersionKey)) ?? 0);
+
     const accepted = await request(harness.app.getHttpServer())
       .post('/api/v1/invitations/accept')
       .set('Origin', harness.origin)
       .send({ token, name: 'Invited Trainer', password: TEST_PASSWORD });
     expect(accepted.status).toBe(201);
 
+    // Role assignments changed, so cached permissions/outlets must be invalidated.
+    const versionAfter = Number((await harness.redis!.client.get(permVersionKey)) ?? 0);
+    expect(versionAfter).toBeGreaterThan(versionBefore);
+
     const member = await harness.owner.organizationUser.findFirst({
       where: { organizationId: owner.organizationId, user: { email: invitedEmail } },
     });
     expect(member).not.toBeNull();
+    // Accepting the emailed single-use token proves control of the address.
+    const invitedUser = await harness.owner.user.findUnique({ where: { email: invitedEmail } });
+    expect(invitedUser?.emailVerifiedAt).toBeTruthy();
     const assignments = await harness.owner.organizationUserRole.findMany({
       where: { organizationUserId: member!.id },
     });

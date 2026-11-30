@@ -14,6 +14,7 @@ export default async function MemberHome({
     <MemberApp
       passwordLoginEnabled={passwordLoginEnabled()}
       signedOut={params.signedOut === '1'}
+      adminBaseUrl={process.env.WEB_BASE_URL ?? 'http://localhost:3000'}
     />
   );
 }

@@ -53,8 +53,27 @@ Assume every byte crossing the first two boundaries is hostile, including file n
   `platform_recovery_codes` are hashed and single-use.
 - Gym owners/staff may opt into MFA at `/auth/mfa/{setup,enable,disable}`; login accepts `code` or
   `recoveryCode`, and `user_recovery_codes` stores hashed single-use codes.
-- Phone/OTP and Google sign-in are reserved decisions, not enabled paths. `/verify-otp` is an
-  informational paused screen and sends no code; no public role selector or demo login exists.
+- Primary auth is email + password with mandatory email OTP verification, passwordless email OTP
+  login and email OTP password recovery. Optional flows are WhatsApp OTP verification/login — only
+  for previously verified/linked WhatsApp numbers, sent through the official Meta WhatsApp Cloud
+  API with an approved `AUTHENTICATION` template — and Google sign-in via authorization code + PKCE.
+  There is no SMS channel, no SMS workflow and no SMS OTP field; `/verify-otp` is the live
+  email/WhatsApp OTP screen. No public role selector or demo login exists.
+- OTP challenges live only in Redis (`otp:challenge:*`, `otp:recipient:*`, `otp:resend:*`,
+  `otp:rate:*`): the code is hashed before storage, expires in five minutes, allows five attempts,
+  enforces a 60-second resend cooldown and is single-use. Anonymous OTP request/resend/verify
+  routes are rate limited and write `auth.otp.*` audit events on request, resend, verify, failure
+  and rate-limit. There is no durable SQL OTP table. Email is the primary recovery channel.
+- `AUTH_PASSWORD_LOGIN_ENABLED` defaults to `false` in production (CI/test opt in) and fails closed
+  on **all** interactive auth flows — password, email OTP, WhatsApp OTP and Google start — not just
+  password login. Anonymous OTP routes sit behind the same flag with explicit rate limits;
+  refresh/logout/logout-all/me and MFA management remain available for session cleanup. WhatsApp
+  and Google return `503 PROVIDER_NOT_CONFIGURED` when platform credentials or the approved
+  template are absent.
+- Auth API surfaces: `/api/v1/auth/otp/{request,resend,verify}` and `/api/v1/auth/google/start`
+  (staff), `/api/v1/member/auth/otp/{request,resend,verify}` and `/api/v1/member/auth/google/start`
+  (members), and `/api/v1/super-admin/otp/{request,resend,verify}` (platform). All OTP variants
+  share the request/verify shape.
 - Logout deletes the current session and refresh; `POST /auth/logout-all` revokes every family
   for the signed-in user and records `auth.logout_all` in `audit_logs`. Both routes remain available
   while password sign-in is paused so sessions can always be cleaned up.
@@ -66,8 +85,9 @@ Assume every byte crossing the first two boundaries is hostile, including file n
 - Member identity comes only from `MemberGuard`, which trusts the distinct httpOnly member
   cookie session. Query strings, headers and bodies are never used to select the member.
 - First credential is a staff-issued, single-use email invitation that links an existing
-  `members` row to a new portal user and lets the member choose a password. Member login is
-  password-only; phone/OTP and magic links stay reserved and are not implemented.
+  `members` row to a new portal user and lets the member choose a password. Member login also
+  supports passwordless email OTP and WhatsApp OTP only for previously verified/linked numbers;
+  email is the primary recovery channel. SMS OTP and magic links are not implemented.
 - Access and refresh cookies are `HttpOnly`, `SameSite=Lax` and rotate on refresh. Tokens
   never enter JavaScript or device storage; the PWA talks only to its same-origin BFF.
 - Offline storage is a shell-only service worker cache (`/`, `/offline`, manifest, icons and
@@ -83,6 +103,9 @@ Assume every byte crossing the first two boundaries is hostile, including file n
 - Reset email must never reveal whether an account exists (uniform response + uniform timing
   where practical).
 - New password invalidates all sessions and refresh tokens.
+- Registration collects full name, email, password and WhatsApp number; email verification is
+  mandatory, while WhatsApp verification is optional with a visible **Skip for now** that never
+  blocks workspace provisioning. Recovery is email-first through the same OTP service.
 
 ---
 
@@ -266,7 +289,7 @@ ciphertext + nonce + auth tag + encrypted DEK stored in *_credentials table
 | Security headers | CSP (no `unsafe-inline` except Next.js nonce where needed), `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` |
 | CORS | Allowlist of exact app origins; credentials allowed only for those; no wildcard with credentials |
 | CSRF | SameSite cookies + `Origin`/`Sec-Fetch-Site` check on all cookie-authenticated mutations; double-submit token if cross-site mode is adopted |
-| Rate limiting | Per IP (staff/member login, invite acceptance), per user (general), per org (messaging/automation) with Redis sliding window |
+| Rate limiting | Per IP (staff/member login, invite acceptance), per recipient+IP (OTP request/resend/verify), per user (general), per org (messaging/automation) with Redis sliding window |
 | File upload | ≤10 MB, allowlisted MIME + magic-byte check, random storage key, no execution; no presign endpoint exists yet, but Phase 9 adds a mandatory validation + ClamAV scan gate before any future presigned PUT (sidecar/EICAR gate remains deployment-time) |
 | SQL injection | Prisma parameterized queries only; raw SQL via tagged templates + allowlisted identifiers; no string interpolation |
 | XSS | React escaping; no `dangerouslySetInnerHTML` for user content; email templates rendered server-side and sanitized |
@@ -316,9 +339,10 @@ A phase may not be marked complete until these pass. Phase 9 automated gates wer
 `pnpm check`, a fresh `pnpm prisma:deploy`, `pnpm db:verify`, `pnpm audit --audit-level=high`, a
 real `pg_dump`/`pg_restore` drill, the load-test script, all four app builds and the live
 `pnpm smoke:phase9` script. Recorded results are in `docs/security/AUDIT_EVIDENCE.md`. Gates that
-require a production rollout (India residency evidence, TLS activation and ClamAV EICAR scan)
-remain `PENDING DEPLOYMENT`. See `docs/runbooks/` for the deployment, backup/restore, rollback,
-monitoring and security-operations procedures.
+require a production rollout (India residency evidence, TLS activation, ClamAV EICAR scan,
+production backup restore, Meta authentication/message delivery and hosted-email delivery) remain
+`PENDING DEPLOYMENT`; no deployment-time PASS is claimed for them. See `docs/runbooks/` for the
+deployment, backup/restore, rollback, monitoring and security-operations procedures.
 
 | Gate | Evidence |
 | --- | --- |
@@ -326,6 +350,9 @@ monitoring and security-operations procedures.
 | Permission decorator coverage | CI test: no undocumented route |
 | Password hashes are Argon2id and never logged | Unit + log inspection test |
 | Password routes stay disabled until production sign-off | `PasswordLoginGuard` unit test + CI env opt-in; refresh/logout/logout-all/me remain available |
+| Fail-closed flag gates all interactive auth flows | Guard tests with the flag off: password, email OTP, WhatsApp OTP and Google start denied; refresh/logout/me available; CI/test opt in |
+| OTP codes hashed, expiring, single-use and rate limited in Redis | Unit/integration gate: five-minute expiry, five attempts, 60-second resend cooldown, replay rejection and `auth.otp.*` audit rows |
+| WhatsApp and Google fail closed without credentials | Provider tests return `PROVIDER_NOT_CONFIGURED` when token/template or OAuth client config is absent |
 | Session reuse detection revokes family | Integration test |
 | Meta/Razorpay/email signature verification rejects forged payloads | Integration tests with valid + invalid HMAC |
 | Duplicate webhook produces one state change | Integration test, 5x replay |
@@ -345,8 +372,9 @@ monitoring and security-operations procedures.
 
 | # | Question | Recommended | Blocks |
 | --- | --- | --- | --- |
-| S1 | OTP delivery channel for member login | **Superseded in Phase 7**: member login is password only via staff-issued email invite; no SMS/WhatsApp OTP is used | Resolved for Phase 7 |
+| S1 | OTP delivery channel | **Resolved for the current auth contract**: email OTP is primary and mandatory at registration, with passwordless email OTP login and recovery; WhatsApp OTP is optional and only for previously verified/linked numbers via an approved Meta `AUTHENTICATION` template; SMS OTP is removed entirely | Resolved |
 | S2 | MFA for gym owners | **Resolved in Phase 8**: optional for gym owners/staff via `/auth/mfa/{setup,enable,disable}`; mandatory only for `SUPER_ADMIN` platform users, not `SUPPORT` | Resolved in Phase 8 |
-| S3 | Final cookie domain / cross-site strategy | **Implemented in Phases 1 and 7**: same-site subdomains with distinct staff and member httpOnly rotating cookies; no member OTP exists | Resolved |
+| S3 | Final cookie domain / cross-site strategy | **Implemented in Phases 1 and 7**: same-site subdomains with distinct staff and member httpOnly rotating cookies; member OTP is email-first with optional linked-WhatsApp OTP and no SMS channel | Resolved |
 | S4 | Data residency requirement for India | Deployment-time constraint: provision Postgres, object storage and monitoring in an India region; enforced via deployment review and `.env.production.example`, not application config | Resolved for Phase 9 deployment |
 | S5 | Malware scanning of uploads | ClamAV sidecar wired into deployment and upload validation flow; production equivalents documented | Resolved in Phase 9 |
+| S6 | Google sign-in | **Optional**: authorization code + PKCE with Redis state, linked by `google_subject`; fails closed with `PROVIDER_NOT_CONFIGURED` without OAuth credentials; browser-supplied ID tokens are not accepted | Resolved |

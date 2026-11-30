@@ -13,6 +13,17 @@ const ALLOWED_PREFIXES = [
   'member-invitations',
 ];
 
+/** Member OTP, Google and session endpoints, named exactly as the API exposes them. */
+const ALLOWED_EXACT_PATHS = new Set([
+  'member/auth/otp/request',
+  'member/auth/otp/resend',
+  'member/auth/otp/verify',
+  'member/auth/google/start',
+  'member/auth/refresh',
+  'member/auth/logout',
+  'member/auth/me',
+]);
+
 function resolveTarget(request: NextRequest): string | null {
   const path = request.nextUrl.pathname
     .replace(/^\/api\/member\//, '')
@@ -20,7 +31,10 @@ function resolveTarget(request: NextRequest): string | null {
     .split('/')
     .filter(Boolean)
     .join('/');
-  if (!ALLOWED_PREFIXES.some((prefix) => path === prefix.replace(/\/$/, '') || path.startsWith(prefix))) {
+  if (
+    !ALLOWED_EXACT_PATHS.has(path) &&
+    !ALLOWED_PREFIXES.some((prefix) => path === prefix.replace(/\/$/, '') || path.startsWith(prefix))
+  ) {
     return null;
   }
   const query = request.nextUrl.search;
@@ -57,8 +71,9 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const body = await upstream.text();
   const responseHeaders = new Headers({ 'Cache-Control': 'no-store' });
-  const setCookie = upstream.headers.get('set-cookie');
-  if (setCookie) responseHeaders.set('set-cookie', setCookie);
+  for (const value of upstream.headers.getSetCookie()) {
+    responseHeaders.append('set-cookie', value);
+  }
   const upstreamContentType = upstream.headers.get('content-type');
   if (upstreamContentType) responseHeaders.set('content-type', upstreamContentType);
   return new NextResponse(body || null, {

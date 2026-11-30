@@ -20,6 +20,7 @@ export default async function LoginPage({
       next={next}
       passwordLoginEnabled={passwordLoginEnabled()}
       signedOut={signedOut}
+      memberBaseUrl={process.env.MEMBER_WEB_BASE_URL ?? 'http://localhost:3100'}
     />
   );
 }

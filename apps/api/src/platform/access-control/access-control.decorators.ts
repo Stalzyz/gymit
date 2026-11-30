@@ -43,7 +43,11 @@ export const AllowWhenSubscriptionInactive = () => SetMetadata(ALLOW_INACTIVE_KE
 export const AllowPlatformWithoutMfa = () => SetMetadata(PLATFORM_MFA_EXEMPT_KEY, true);
 
 /**
- * Marks a route that accepts or sends a password. The global guard blocks these
- * routes until the production-ready flag is enabled.
+ * Marks an interactive authentication route: password, OTP or OAuth. The global
+ * guard blocks every such route until the production-ready flag is enabled.
+ * Refresh/logout/me stay unmarked so existing sessions can still be cleaned up.
  */
 export const RequirePasswordLogin = () => SetMetadata(PASSWORD_LOGIN_KEY, true);
+
+/** OTP and Google sign-in use the same fail-closed gate as password sign-in. */
+export const RequireInteractiveAuth = RequirePasswordLogin;

@@ -55,9 +55,11 @@ const shortDate = (value: unknown): string => {
 export function MemberApp({
   passwordLoginEnabled,
   signedOut = false,
+  adminBaseUrl,
 }: {
   passwordLoginEnabled: boolean;
   signedOut?: boolean;
+  adminBaseUrl: string;
 }) {
   const [session, setSession] = useState<MemberAuthSession | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,6 +93,7 @@ export function MemberApp({
         onAuthenticated={setSession}
         passwordLoginEnabled={passwordLoginEnabled}
         signedOut={signedOut}
+        adminBaseUrl={adminBaseUrl}
       />
     );
   }
@@ -107,19 +110,83 @@ export function MemberApp({
   );
 }
 
+/** Portal chooser: routes to a sign-in surface, never asserts a role claim. */
+function PortalSelect({ adminBaseUrl }: { adminBaseUrl: string }) {
+  const destinations = (value: string): string => {
+    const staff = adminBaseUrl.replace(/\/$/, '');
+    if (value === 'SUPER_ADMIN') return `${staff}/super-admin/login`;
+    if (value === 'CLIENT') return window.location.origin;
+    return `${staff}/login`;
+  };
+  return (
+    <label className="mt-6 block text-sm font-medium text-slate-300">
+      Sign in as
+      <select
+        className="input mt-2"
+        defaultValue="CLIENT"
+        onChange={(event) => {
+          const href = destinations(event.target.value);
+          if (href !== window.location.href) window.location.assign(href);
+        }}
+      >
+        <option value="SUPER_ADMIN">Super Admin</option>
+        <option value="ADMIN">Admin</option>
+        <option value="STAFF">Staff</option>
+        <option value="TRAINER">Trainer</option>
+        <option value="CLIENT">Client</option>
+      </select>
+      <span className="mt-2 block text-xs leading-5 text-slate-500">
+        Admins, staff and trainers sign in together. Your permissions are resolved by your gym.
+      </span>
+    </label>
+  );
+}
+
 function LoginCard({
   onAuthenticated,
   passwordLoginEnabled,
   signedOut = false,
+  adminBaseUrl,
 }: {
   onAuthenticated: (session: MemberAuthSession) => void;
   passwordLoginEnabled: boolean;
   signedOut?: boolean;
+  adminBaseUrl: string;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [otpChannel, setOtpChannel] = useState<'EMAIL' | 'WHATSAPP' | null>(null);
+  const [otpStage, setOtpStage] = useState<'request' | 'verify'>('request');
+  const [otpDestination, setOtpDestination] = useState('');
+  const [challengeId, setChallengeId] = useState('');
+  const [maskedDestination, setMaskedDestination] = useState('');
+  const [resendAt, setResendAt] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [code, setCode] = useState('');
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [linkedWhatsapp, setLinkedWhatsapp] = useState('');
+
+  useEffect(() => {
+    const number = new URLSearchParams(window.location.search).get('whatsappNumber');
+    if (number) setLinkedWhatsapp(number);
+  }, []);
+
+  useEffect(() => {
+    if (!resendAt) return;
+    const update = () => {
+      const target = new Date(resendAt).getTime();
+      setSecondsLeft(
+        Number.isFinite(target) ? Math.max(0, Math.ceil((target - Date.now()) / 1000)) : 0,
+      );
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -134,11 +201,105 @@ function LoginCard({
     }
   };
 
+  const requestOtp = async (event: FormEvent) => {
+    event.preventDefault();
+    const value = otpDestination.trim();
+    if (!value) {
+      setError(otpChannel === 'WHATSAPP' ? 'Enter your linked WhatsApp number.' : 'Enter your email address.');
+      return;
+    }
+    setOtpBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await api.memberAuth.requestOtp({
+        audience: 'MEMBER',
+        channel: otpChannel ?? 'EMAIL',
+        purpose: otpChannel === 'WHATSAPP' ? 'WHATSAPP_LOGIN' : 'PASSWORDLESS_LOGIN',
+        ...(otpChannel === 'WHATSAPP' ? { whatsappNumber: value } : { email: value }),
+      });
+      setChallengeId(result.challengeId);
+      setMaskedDestination(result.maskedDestination);
+      setResendAt(result.resendAt);
+      setCode('');
+      setOtpStage('verify');
+      setNotice(`Code sent to ${result.maskedDestination}.`);
+    } catch (cause) {
+      setError(messageOf(cause));
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const resendOtp = async () => {
+    if (!challengeId) return;
+    setOtpBusy(true);
+    setError('');
+    try {
+      const result = await api.memberAuth.resendOtp(challengeId);
+      setChallengeId(result.challengeId);
+      setMaskedDestination(result.maskedDestination);
+      setResendAt(result.resendAt);
+      setCode('');
+      setNotice(`A fresh code was sent to ${result.maskedDestination}.`);
+    } catch (cause) {
+      setError(messageOf(cause));
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const verifyOtp = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(code)) {
+      setError('Enter all six digits of the code.');
+      return;
+    }
+    setOtpBusy(true);
+    setError('');
+    try {
+      await api.memberAuth.verifyOtp({ challengeId, code });
+      onAuthenticated(await api.memberAuth.me());
+    } catch (cause) {
+      setError(messageOf(cause));
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const startGoogle = async () => {
+    setGoogleBusy(true);
+    setError('');
+    try {
+      const result = await api.memberAuth.googleStart({ audience: 'MEMBER', purpose: 'LOGIN' });
+      const url = new URL(result.authorizationUrl);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new Error('Google sign-in returned an unusable URL');
+      }
+      window.location.assign(url.toString());
+    } catch (cause) {
+      setError(messageOf(cause));
+    } finally {
+      setGoogleBusy(false);
+    }
+  };
+
+  const openOtp = (channel: 'EMAIL' | 'WHATSAPP', destination: string) => {
+    setOtpChannel(channel);
+    setOtpDestination(destination);
+    setOtpStage('request');
+    setChallengeId('');
+    setCode('');
+    setNotice('');
+    setError('');
+  };
+
   if (!passwordLoginEnabled) {
     return (
       <main className="mx-auto max-w-md px-5 py-12">
         <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
         <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+        <PortalSelect adminBaseUrl={adminBaseUrl} />
         {signedOut ? (
           <p
             role="status"
@@ -164,8 +325,8 @@ function LoginCard({
             details) stays available.
           </p>
           <p className="mt-4 text-xs text-amber-100/60">
-            Phone/OTP sign-in is reserved and not enabled. Your gym cannot issue a portal invitation
-            while sign-in is paused.
+            Email codes, Google sign-in and linked WhatsApp numbers are paused here too. Your gym
+            cannot issue a portal invitation while sign-in is paused.
           </p>
         </section>
       </main>
@@ -176,6 +337,7 @@ function LoginCard({
     <main className="mx-auto max-w-md px-5 py-12">
       <p className="text-xs uppercase tracking-[0.2em] text-accent">Member portal</p>
       <h1 className="mt-3 text-3xl font-semibold">Welcome back</h1>
+      <PortalSelect adminBaseUrl={adminBaseUrl} />
       {signedOut ? (
         <p
           role="status"
@@ -185,39 +347,158 @@ function LoginCard({
         </p>
       ) : null}
       <p className="mt-3 text-sm text-slate-400">
-        Sign in with the password you chose from your staff-issued invitation.
+        Sign in with the password you chose from your staff-issued invitation, or use an email code.
       </p>
-      <form onSubmit={submit} className="mt-8 space-y-4">
-        <Field label="Email">
-          <input
-            className="input"
-            type="email"
-            required
-            autoComplete="username"
-            inputMode="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </Field>
-        <Field label="Password">
-          <input
-            className="input"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
-        {error ? <ErrorNote message={error} /> : null}
-        <button className="button-primary w-full" type="submit" disabled={busy}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
-      <p className="mt-6 text-xs text-slate-500">
-        No account yet? Ask your gym to send a portal invitation. Phone/OTP sign-in is reserved and
-        not enabled.
-      </p>
+      {otpChannel === null ? (
+        <>
+          <form onSubmit={submit} className="mt-8 space-y-4">
+            <Field label="Email">
+              <input
+                className="input"
+                type="email"
+                required
+                autoComplete="username"
+                inputMode="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </Field>
+            <Field label="Password">
+              <input
+                className="input"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+            {error ? <ErrorNote message={error} /> : null}
+            <button className="button-primary w-full" type="submit" disabled={busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+          <p className="mt-6 text-xs uppercase tracking-widest text-slate-500">Other ways to sign in</p>
+          <div className="mt-3 grid gap-2">
+            <button
+              type="button"
+              className="button-ghost"
+              onClick={() => openOtp('EMAIL', email)}
+            >
+              Email me a sign-in code
+            </button>
+            <button
+              type="button"
+              className="button-ghost"
+              disabled={googleBusy}
+              onClick={() => void startGoogle()}
+            >
+              {googleBusy ? 'Please wait…' : 'Continue with Google'}
+            </button>
+            {linkedWhatsapp ? (
+              <button
+                type="button"
+                className="button-ghost"
+                onClick={() => openOtp('WHATSAPP', linkedWhatsapp)}
+              >
+                Use a WhatsApp code
+              </button>
+            ) : null}
+          </div>
+          <p className="mt-4 text-xs leading-5 text-slate-500">
+            Only previously verified numbers can use WhatsApp sign-in.
+          </p>
+          <p className="mt-4 text-xs text-slate-500">
+            No account yet? Ask your gym to send a portal invitation.
+          </p>
+        </>
+      ) : (
+        <section className="mt-8 rounded-2xl border border-white/10 bg-slate-900/60 p-4">
+          <h2 className="text-sm font-semibold text-slate-200">
+            {otpChannel === 'EMAIL' ? 'Sign in with an email code' : 'Sign in with WhatsApp'}
+          </h2>
+          {notice ? (
+            <p role="status" aria-live="polite" className="mt-3 rounded-xl border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+              {notice}
+            </p>
+          ) : null}
+          {otpStage === 'request' ? (
+            <form onSubmit={requestOtp} className="mt-4 space-y-4">
+              <Field label={otpChannel === 'EMAIL' ? 'Email' : 'Linked WhatsApp number'}>
+                <input
+                  className="input"
+                  type={otpChannel === 'EMAIL' ? 'email' : 'tel'}
+                  required
+                  autoComplete={otpChannel === 'EMAIL' ? 'username' : 'tel'}
+                  inputMode={otpChannel === 'EMAIL' ? 'email' : 'tel'}
+                  value={otpDestination}
+                  onChange={(event) => setOtpDestination(event.target.value)}
+                />
+              </Field>
+              {otpChannel === 'WHATSAPP' ? (
+                <p className="text-xs leading-5 text-slate-400">
+                  Only previously verified numbers can use WhatsApp sign-in.
+                </p>
+              ) : null}
+              {error ? <ErrorNote message={error} /> : null}
+              <button className="button-primary w-full" type="submit" disabled={otpBusy}>
+                {otpBusy ? 'Sending code…' : 'Send code'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={verifyOtp} className="mt-4 space-y-4">
+              <p className="text-xs text-slate-400">Code sent to {maskedDestination}.</p>
+              <Field label="6-digit code">
+                <input
+                  className="input text-center tracking-[0.35em]"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  minLength={6}
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  placeholder="000000"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </Field>
+              {error ? <ErrorNote message={error} /> : null}
+              <button className="button-primary w-full" type="submit" disabled={otpBusy}>
+                {otpBusy ? 'Verifying…' : 'Verify and sign in'}
+              </button>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                <button
+                  type="button"
+                  className="font-medium text-emerald-300 underline disabled:text-slate-500 disabled:no-underline"
+                  disabled={otpBusy || secondsLeft > 0}
+                  onClick={() => void resendOtp()}
+                >
+                  Resend code
+                </button>
+                <span role="status" aria-live="polite">
+                  {secondsLeft > 0
+                    ? `A new code can be requested in ${secondsLeft}s.`
+                    : 'You can request a new code now.'}
+                </span>
+              </div>
+            </form>
+          )}
+          <button
+            type="button"
+            className="button-ghost mt-4 text-xs"
+            onClick={() => {
+              setOtpChannel(null);
+              setOtpStage('request');
+              setChallengeId('');
+              setCode('');
+              setNotice('');
+              setError('');
+            }}
+          >
+            Back to password sign-in
+          </button>
+        </section>
+      )}
     </main>
   );
 }

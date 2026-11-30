@@ -214,12 +214,73 @@ export interface RegisterInput {
   email: string;
   password: string;
   organizationName: string;
+  /** General contact number. Kept for backwards compatibility with invitations. */
   phone?: string;
+  /** Optional WhatsApp contact used for authentication, not SMS. */
+  whatsappNumber?: string;
+  /** Explicit user choice to skip optional WhatsApp verification. */
+  skipWhatsappVerification?: boolean;
 }
 
 export interface LoginInput {
   email: string;
   password: string;
+}
+
+export type AuthOtpAudienceValue = 'STAFF' | 'MEMBER' | 'PLATFORM';
+export type AuthOtpChannelValue = 'EMAIL' | 'WHATSAPP';
+export type AuthOtpPurposeValue =
+  | 'EMAIL_VERIFICATION'
+  | 'PASSWORDLESS_LOGIN'
+  | 'PASSWORD_RECOVERY'
+  | 'WHATSAPP_VERIFICATION'
+  | 'WHATSAPP_LOGIN';
+
+export interface AuthOtpRequestInput {
+  audience: AuthOtpAudienceValue;
+  channel: AuthOtpChannelValue;
+  purpose: AuthOtpPurposeValue;
+  email?: string;
+  whatsappNumber?: string;
+}
+
+export interface AuthOtpChallengeView {
+  challengeId: string;
+  maskedDestination: string;
+  expiresAt: IsoDateTime;
+  resendAt: IsoDateTime;
+}
+
+export interface AuthOtpVerifyInput {
+  challengeId: string;
+  code: string;
+}
+
+export interface AuthOtpVerifiedResult {
+  verified: true;
+}
+
+export interface AuthOtpRecoveryResult {
+  accepted: true;
+  resetToken: string;
+}
+
+export interface AuthOtpSessionResult {
+  user?: AuthenticatedUser;
+  organizations?: MembershipSummary[];
+  member?: { id: UUID; memberCode: string; name: string };
+  organization?: { id: UUID; name: string; slug: string; status: string };
+  identity?: PlatformIdentity;
+  mfaRequired?: boolean;
+}
+
+export interface GoogleAuthStartInput {
+  audience: AuthOtpAudienceValue;
+  purpose: 'LOGIN' | 'LINK';
+}
+
+export interface GoogleAuthStartResult {
+  authorizationUrl: string;
 }
 
 export interface SwitchOrganizationInput {

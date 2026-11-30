@@ -47,7 +47,21 @@ export class MailService {
     });
     this.logger.debug(`Password reset email accepted for ${to.replace(/^(.).*@/, '$1***@')}`);
   }
+
+  /** Short OTP template. The code is never logged; only a masked address is. */
+  async sendEmailOtp(to: string, code: string, purpose: string): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.from,
+      to,
+      subject: 'Your GYMIT verification code',
+      text: `Your GYMIT verification code is ${code}.\nIt expires in 5 minutes. If you did not request it, ignore this email.`,
+      html: `<p>Your GYMIT ${escapeHtml(purpose)} verification code is <strong>${escapeHtml(code)}</strong>.</p><p>It expires in 5 minutes. If you did not request it, ignore this email.</p>`,
+    });
+    this.logger.debug(`OTP email accepted for ${maskEmail(to)}`);
+  }
 }
+
+const maskEmail = (value: string): string => value.replace(/^(.).*@/, '$1***@');
 
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (char) => {

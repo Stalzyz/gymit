@@ -24,6 +24,14 @@ const ALLOWED_PATHS = new Set([
   'mfa',
 ]);
 
+/** Exact relative paths used by the typed OTP/Google client methods. */
+const ALLOWED_EXACT_PATHS = new Set([
+  'auth/otp/request',
+  'auth/otp/resend',
+  'auth/otp/verify',
+  'auth/google/start',
+]);
+
 function resolveTarget(request: NextRequest): string | null {
   const path = request.nextUrl.pathname
     .replace(/^\/api\/auth\//, '')
@@ -31,11 +39,15 @@ function resolveTarget(request: NextRequest): string | null {
     .split('/')
     .filter(Boolean)
     .join('/');
+  const base = API_BASE_URL.replace(/\/$/, '');
+  if (ALLOWED_EXACT_PATHS.has(path)) {
+    return `${base}/api/v1/${path}${request.nextUrl.search}`;
+  }
   const root = path.split('/')[0] ?? '';
   if (!ALLOWED_PATHS.has(root)) return null;
   // MFA setup/enable/disable are session-scoped and safe to proxy.
   if (root === 'mfa' && !/^mfa\/(setup|enable|disable)$/.test(path)) return null;
-  return `${API_BASE_URL.replace(/\/$/, '')}/api/v1/auth/${path}${request.nextUrl.search}`;
+  return `${base}/api/v1/auth/${path}${request.nextUrl.search}`;
 }
 
 async function proxy(request: NextRequest): Promise<NextResponse> {

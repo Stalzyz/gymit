@@ -1,9 +1,14 @@
 import { z } from 'zod';
 
+const contactPhone = z.string().regex(/^[0-9+\s-]{8,20}$/);
+const whatsappNumber = z.string().regex(/^\+[1-9][0-9]{7,14}$/);
+
 export const registerSchema = z.object({
   name: z.string().min(2).max(120),
   email: z.string().email().max(254),
-  phone: z.string().min(8).max(20),
+  phone: contactPhone.optional(),
+  whatsappNumber: whatsappNumber.optional(),
+  skipWhatsappVerification: z.boolean().optional(),
   password: z.string().min(12).max(128),
   organizationName: z.string().min(2).max(120),
 });
@@ -12,6 +17,45 @@ export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
+
+export const authOtpAudienceSchema = z.enum(['STAFF', 'MEMBER', 'PLATFORM']);
+export const authOtpChannelSchema = z.enum(['EMAIL', 'WHATSAPP']);
+export const authOtpPurposeSchema = z.enum([
+  'EMAIL_VERIFICATION',
+  'PASSWORDLESS_LOGIN',
+  'PASSWORD_RECOVERY',
+  'WHATSAPP_VERIFICATION',
+  'WHATSAPP_LOGIN',
+]);
+
+export const requestOtpSchema = z
+  .object({
+    audience: authOtpAudienceSchema,
+    channel: authOtpChannelSchema,
+    purpose: authOtpPurposeSchema,
+    email: z.string().email().max(254).optional(),
+    whatsappNumber: whatsappNumber.optional(),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    if (value.channel === 'EMAIL' && !value.email) {
+      context.addIssue({ code: 'custom', path: ['email'], message: 'Email is required for email OTP' });
+    }
+    if (value.channel === 'WHATSAPP' && !value.whatsappNumber) {
+      context.addIssue({
+        code: 'custom',
+        path: ['whatsappNumber'],
+        message: 'WhatsApp number is required for WhatsApp OTP',
+      });
+    }
+  });
+
+export const verifyOtpSchema = z
+  .object({
+    challengeId: z.string().min(20).max(200),
+    code: z.string().regex(/^[0-9]{6}$/),
+  })
+  .strict();
 
 export const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -164,6 +208,8 @@ export const deviceEventSchema = z
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type RequestOtpInput = z.infer<typeof requestOtpSchema>;
+export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
 export type PaginationInput = z.infer<typeof paginationSchema>;
 export type CreateMemberInput = z.infer<typeof createMemberSchema>;
 export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;

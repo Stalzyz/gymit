@@ -20,6 +20,7 @@ permissions, integrations and automated tests work.
 - [ ] Docs updated (`SYSTEM_ARCHITECTURE.md`, `ENTITY_RELATIONSHIPS.md`, `API_CONVENTIONS.md`)
 - [ ] CI green on a clean checkout
 - [ ] No secrets committed; `.env.example` updated if new config was introduced
+- [ ] Interactive auth changes preserve the fail-closed flag, Redis-only OTP challenges and audit evidence; no SMS OTP path is introduced
 
 ---
 
@@ -246,8 +247,9 @@ rejected, tenant A cannot send with tenant B's credentials, no token in API/log.
   Meta or hosted-email sandbox delivery.
 - **Gate status:** code paths, policy, signature checks, tenant isolation and real local SMTP
   delivery are verified. **Real Meta sandbox message delivery and hosted-email sandbox delivery are
-  UNVERIFIED** until per-org WABA/phone-number/token and hosted sandbox credentials are supplied.
-  The API defaults to the mock WhatsApp gateway; production must explicitly opt into `live`.
+  PENDING DEPLOYMENT** until per-org WABA/phone-number/token and hosted sandbox credentials are
+  supplied; the smoke prints them as `UNVERIFIED` and does not simulate success. The API defaults
+  to the mock WhatsApp gateway; production must explicitly opt into `live`.
 
 ### Phase 5 — Automation
 
@@ -296,7 +298,7 @@ persist and are org-scoped.
   retry-without-duplicate are proven in the real Postgres/Redis/BullMQ integration tests.
 - **Builds:** shared packages, API, worker, admin (including the automation builder route) and
   member PWA production builds all pass. Phase 2 (67), Phase 3 (90) and Phase 4 (74) live smokes
-  still pass. Phase 4's real Meta and hosted-email sandbox deliveries remain `UNVERIFIED`.
+  still pass. Phase 4's real Meta and hosted-email sandbox deliveries remain `PENDING DEPLOYMENT`.
 
 ### Phase 6 — Fitness operations
 
@@ -342,12 +344,13 @@ trainer role cannot read unassigned member data.
 - **Regressions and builds:** Phase 2 (67), Phase 3 (90), Phase 4 (74) and Phase 5 (52) live
   smokes still pass. Shared packages, API, worker, admin (including the Fitness routes) and
   member PWA production builds all pass. Phase 4's real Meta and hosted-email sandbox deliveries
-  remain `UNVERIFIED`.
+  remain `PENDING DEPLOYMENT`.
 
 ### Phase 7 — Member PWA
 
 Installable manifest, service worker, offline shell (no PII cached), push device registration;
-password-only member login provisioned by a staff-issued signed email invite, digital card,
+member login provisioned by a staff-issued signed email invite (extended by email OTP login;
+see §7 "Current auth contract"), digital card,
 signed QR, membership validity, renewal checkout, payments/invoices, attendance history,
 workouts/diet/progress, class booking, notifications, support and referral links.
 
@@ -379,7 +382,7 @@ sensitive data in offline storage; QR expires.
   behaviour, install manifest/icons, offline shell and no cookies or member data in rendered HTML.
 - **Regressions and builds:** Phase 2 (67), Phase 3 (90), Phase 4 (74), Phase 5 (52) and Phase 6
   (97) live smokes still pass. Shared packages, API, worker, admin and member PWA production
-  builds all pass. Phase 4's real Meta and hosted-email sandbox deliveries remain `UNVERIFIED`.
+  builds all pass. Phase 4's real Meta and hosted-email sandbox deliveries remain `PENDING DEPLOYMENT`.
 
 ### Phase 8 — SaaS admin & subscriptions
 
@@ -435,7 +438,7 @@ all platform actions audited.
 - **Verified:** `corepack pnpm check`, `pnpm lint`, `prisma:generate`, `prisma:validate`, a fresh
   `prisma:deploy` (16 migrations), `db:verify`, schema-isolation tests, the Phase 8 integration test
   (9 tests), all four app builds, and live Phase 2–8 smokes (67/90/74/52/97/123/104 assertions).
-  Phase 4's live Meta and hosted-email sandbox deliveries remain `UNVERIFIED`.
+  Phase 4's live Meta and hosted-email sandbox deliveries remain `PENDING DEPLOYMENT`.
 - **Deferred:** custom domains (slug-based subdomains only) and optional Phase 9 follow-ups such as
   batch endpoints/read replicas until a measured need exists.
 
@@ -464,7 +467,8 @@ Final local verification: `pnpm check` (31 files / 159 tests), `pnpm audit --aud
 `pg_dump`/`pg_restore` drill into a clean database, all four app builds, live Phase 2–9 smokes
 (67/90/74/52/97/123/104 assertions plus Phase 9 6/6), and a 480-request load test with zero
 errors. Results are in `docs/security/AUDIT_EVIDENCE.md`. Deployment-time gates (India residency
-evidence, TLS activation and ClamAV EICAR scan) remain `PENDING DEPLOYMENT`.
+evidence, TLS activation, ClamAV EICAR scan, production backup restore, Meta authentication/message
+delivery and hosted-email delivery) remain `PENDING DEPLOYMENT`.
 
 ---
 
@@ -560,6 +564,8 @@ evidence, TLS activation and ClamAV EICAR scan) remain `PENDING DEPLOYMENT`.
 | O6 | Resolved in Phase 2 | Unfreeze extends membership expiry by the frozen days |
 | O7 | Resolved for Phase 2 | Adapter interface + mock provider only; no vendor until contracted |
 | O8 | Resolved in Phase 8 | 90-day soft retention after churn, then audited export and purge; platform staff only |
+| AUTH-1 | Resolved | Email + password and email OTP are primary; WhatsApp OTP only for previously verified/linked numbers via approved Meta template; Google sign-in optional; SMS OTP removed |
+| AUTH-2 | Resolved | `AUTH_PASSWORD_LOGIN_ENABLED=false` default in production, CI/test opt in; gates all interactive auth flows, not just password login; refresh/logout/me stay available |
 
 Phase 2 contract decisions (approved before implementation, not invented in code):
 
@@ -597,9 +603,10 @@ Phase 6 contract decisions (approved before implementation, not invented in code
 
 Phase 7 contract decisions (approved before implementation, not invented in code):
 
-- Member login is **password only**. Phone OTP (O2) and WhatsApp/SMS OTP (S1) stay reserved and are
-  not implemented in this phase. A member gets a first credential only through a staff-issued,
-  signed email invite that links an existing member row to a user and lets the member set a password.
+- The Phase 7 baseline gave a member a first credential only through a staff-issued, signed email
+  invite that links an existing member row to a user and lets the member set a password. That
+  baseline is extended by the current auth contract below; phone/SMS OTP was never implemented and
+  is removed, and magic links are not used.
 - Member sessions use the same httpOnly rotating-cookie pattern as staff, with a distinct member
   session type; tokens are never exposed to JavaScript.
 - Renewal checkout reuses the Phase 3 Razorpay platform account and signed webhook; the mock gateway
@@ -619,6 +626,35 @@ Phase 8 contract decisions (approved before implementation, not invented in code
 - Platform writes go through `gym_platform` and are audited; tenant roles have no grant on the
   platform ledger or webhook-event tables and only read invoices/usage through RLS.
 
+### Current auth contract (email-first)
+
+This contract replaces the earlier reserved-phone/OTP assumptions; it is documentation of the
+target behaviour, not a claim that rollout gates have passed.
+
+- Primary: email + password, mandatory email OTP verification, passwordless email OTP login and
+  email OTP password recovery. Registration collects full name, email, password and WhatsApp
+  number; WhatsApp verification is optional with a visible **Skip for now** and skipping never
+  blocks workspace provisioning.
+- Optional: WhatsApp OTP verification/login only for previously verified/linked numbers, using
+  the official Meta WhatsApp Cloud API with an approved `AUTHENTICATION` template; Google sign-in
+  by authorization code + PKCE. Both fail closed with `503 PROVIDER_NOT_CONFIGURED` when
+  credentials/templates are absent.
+- Removed: SMS OTP as a channel, workflow or database field. OTP challenges live in Redis with
+  hashed codes, five-minute expiry, five attempts, a 60-second resend cooldown, single-use
+  consumption, rate limits and audit events. No durable SQL OTP table.
+- Fail-closed: `AUTH_PASSWORD_LOGIN_ENABLED` defaults to `false` in production (CI/test opt in)
+  and gates all interactive auth flows, not just password login. Anonymous OTP routes are behind
+  the same flag plus explicit rate limits; refresh/logout/me stay available for session cleanup.
+- API paths: `/api/v1/auth/otp/request|resend|verify`, `/api/v1/auth/google/start`,
+  `/api/v1/member/auth/otp/request|resend|verify`, `/api/v1/member/auth/google/start` and
+  `/api/v1/super-admin/otp/request|resend|verify`; all OTP variants share one request/verify shape.
+- UI paths: `/login`, `/super-admin/login`, `/register`, `/verify-otp`, `/forgot-password`,
+  `/reset-password` and `/preview` (canonical aliases preserved).
+- Database: global `users` gains `email_verified_at`, `whatsapp_number`, `whatsapp_verified_at`
+  and `google_subject`; tenant `members` gains the equivalent email/WhatsApp verification columns.
+- Rollout evidence remains `PENDING DEPLOYMENT` for India residency, TLS activation, ClamAV EICAR,
+  production backup restore, Meta delivery and hosted-email delivery.
+
 Full decision list and later-phase items: `SYSTEM_ARCHITECTURE.md` §12, `MULTI_TENANCY.md` §10,
 `SECURITY.md` §9, `ENTITY_RELATIONSHIPS.md` §13, `API_CONVENTIONS.md` §11.
 
@@ -637,7 +673,7 @@ Full decision list and later-phase items: `SYSTEM_ARCHITECTURE.md` §12, `MULTI_
 | 6 Fitness | §3 "Phase 6 evidence" — trainer assignment and role boundary (T21/T22), capacity-race and trainer-conflict integration tests, 23 composite FKs/13 indexes/7 checks, 12-migration fresh deploy, 97-assertion live HTTP smoke, all app builds and Phase 2–5 regression smokes |
 | 7 Member PWA | §3 "Phase 7 evidence" — invite/session and member-ID smuggling integration tests, short-TTL QR expiry/replay, PWA offline-safety tests, 5 composite FKs/14 indexes, 13-migration fresh deploy, 123-assertion live API+PWA smoke with real SMTP, signed webhook and install/offline gates, all app builds and Phase 2–6 regression smokes |
 | 8 SaaS admin & subscriptions | §3 "Phase 8 status" — implemented with three migrations (16 total), trial/grace/cancellation and per-route entitlement rules, platform route/BFF/MFA and accounting-isolation decisions; 9 Phase 8 integration tests, 104-assertion live smoke, `check`, lint, generate/validate, fresh deploy, `db:verify`, schema isolation and all four app builds passing |
-| 9 Production readiness | §3 "Phase 9 status" and `SECURITY.md` §8 — **implemented and locally verified**: security gate tests (T1–T22, decorator coverage, HMAC/secret/log checks, rate limits, upload validation and ClamAV hook), `pnpm audit --audit-level=high` (exit 0, no high/critical), `pnpm load:test` (480 requests, zero errors), real `pg_dump`/`pg_restore` drill into a clean DB, production Dockerfiles + Nginx + Prometheus/Grafana/Alertmanager + ClamAV assets, env templates, rollback/monitoring/security runbooks, all four app builds, and live Phase 2–9 smokes. Results: `docs/security/AUDIT_EVIDENCE.md`; procedures: `docs/runbooks/`. India residency, TLS activation and ClamAV EICAR remain `PENDING DEPLOYMENT` |
+| 9 Production readiness | §3 "Phase 9 status" and `SECURITY.md` §8 — **implemented and locally verified**: security gate tests (T1–T22, decorator coverage, HMAC/secret/log checks, rate limits, upload validation and ClamAV hook), `pnpm audit --audit-level=high` (exit 0, no high/critical), `pnpm load:test` (480 requests, zero errors), real `pg_dump`/`pg_restore` drill into a clean DB, production Dockerfiles + Nginx + Prometheus/Grafana/Alertmanager + ClamAV assets, env templates, rollback/monitoring/security runbooks, all four app builds, and live Phase 2–9 smokes. Results: `docs/security/AUDIT_EVIDENCE.md`; procedures: `docs/runbooks/`. India residency, TLS activation, ClamAV EICAR, production backup restore, Meta delivery and hosted-email delivery remain `PENDING DEPLOYMENT` |
 
 Reproduce the gates with a running API and the Docker services up:
 

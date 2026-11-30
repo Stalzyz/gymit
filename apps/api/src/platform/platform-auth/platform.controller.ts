@@ -15,10 +15,17 @@ import type { Request, Response } from 'express';
 import {
   AllowAnonymous,
   AllowPlatformWithoutMfa,
+  RequireInteractiveAuth,
   RequirePasswordLogin,
   RequirePlatformPermissions,
 } from '../access-control/access-control.decorators';
 import { CookieService, PLATFORM_COOKIE } from '../auth/cookie.service';
+import {
+  AuthOtpRequestDto,
+  AuthOtpResendDto,
+  AuthOtpVerifyDto,
+  PasswordResetWithOtpDto,
+} from '../auth/otp.dto';
 import { OrganizationQueryDto } from '../saas-billing/saas-billing.dto';
 import { SaasBillingService } from '../saas-billing/saas-billing.service';
 import { PlatformAuthService } from './platform-auth.service';
@@ -62,6 +69,56 @@ export class PlatformController {
       },
       mfaRequired: false,
     };
+  }
+
+  @Post('otp/request')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @RequireInteractiveAuth()
+  otpRequest(@Req() request: Request, @Body() dto: AuthOtpRequestDto): Promise<unknown> {
+    return this.platformAuth.requestOtp(dto, request.ip, request.requestId);
+  }
+
+  @Post('otp/resend')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @RequireInteractiveAuth()
+  otpResend(@Req() request: Request, @Body() dto: AuthOtpResendDto): Promise<unknown> {
+    return this.platformAuth.resendOtp(dto, request.ip, request.requestId);
+  }
+
+  @Post('otp/verify')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @RequireInteractiveAuth()
+  async otpVerify(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    @Body() dto: AuthOtpVerifyDto,
+  ): Promise<unknown> {
+    const result = await this.platformAuth.verifyOtp(dto, request.ip, request.requestId);
+    if (result.purpose === 'LOGIN' && !result.mfaRequired) {
+      this.cookies.setPlatformCookie(response, result.token);
+      return { verified: true, mfaRequired: false, identity: result.identity };
+    }
+    if (result.purpose === 'LOGIN') {
+      return { verified: true, mfaRequired: true, challengeId: result.challengeId };
+    }
+    if (result.purpose === 'PASSWORD_RESET') {
+      return { accepted: true, resetToken: result.resetToken };
+    }
+    return { verified: true, purpose: result.purpose };
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  @AllowAnonymous()
+  @RequireInteractiveAuth()
+  resetPassword(
+    @Req() request: Request,
+    @Body() dto: PasswordResetWithOtpDto,
+  ): Promise<{ accepted: true }> {
+    return this.platformAuth.resetPassword(dto, request.requestId);
   }
 
   @Post('logout')

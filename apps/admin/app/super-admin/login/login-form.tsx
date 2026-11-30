@@ -6,8 +6,11 @@ import { useState, type FormEvent } from 'react';
 import {
   AuthHelpCard,
   AuthShell,
+  LINKED_WHATSAPP_COPY,
+  otpPath,
   PasswordLoginPaused,
 } from '../../../components/auth-shell';
+import { PortalSelect } from '../../../components/portal-select';
 
 type EnvelopeRecord = Record<string, unknown>;
 
@@ -58,9 +61,11 @@ const primaryButton =
 export default function SuperAdminLoginForm({
   passwordLoginEnabled,
   signedOut = false,
+  memberBaseUrl,
 }: {
   passwordLoginEnabled: boolean;
   signedOut?: boolean;
+  memberBaseUrl: string;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -132,12 +137,12 @@ export default function SuperAdminLoginForm({
         passwordLoginEnabled
           ? [
               'Use this only for platform operations: organizations, billing and audit.',
-              'Staff members sign in from the regular staff page instead.',
+              'Sign in with a platform password or a one-time email code.',
               'Two-step verification is required before other platform routes can be used.',
-              'Every platform action is audit logged by the API.',
+              LINKED_WHATSAPP_COPY,
             ]
           : [
-              'No platform password is requested while sign-in is paused.',
+              'No platform password or email code is requested while sign-in is paused.',
               'Existing platform sessions keep working for audit and billing.',
               'Staff members sign in from the regular staff page instead.',
               'Refresh, logout and account details stay available for session cleanup.',
@@ -160,11 +165,13 @@ export default function SuperAdminLoginForm({
       title="Super Admin sign-in"
       description={
         passwordLoginEnabled
-          ? 'One clear entry point for platform operations. The server sets a secure session cookie; the browser never reads it.'
+          ? 'One clear entry point for platform operations. Sign in with your password or request a one-time email code; the server sets a secure session cookie.'
           : 'Platform access is paused by the server. Use an existing session or return to the staff workspace.'
       }
       help={help}
+      compact
     >
+      <PortalSelect current="SUPER_ADMIN" memberBaseUrl={memberBaseUrl} />
       {signedOut ? (
         <p
           role="status"
@@ -216,17 +223,19 @@ export default function SuperAdminLoginForm({
               </label>
             </div>
 
-            <fieldset
-              className={`mt-5 rounded-xl border p-4 ${
-                secondFactorNeeded ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
-              }`}
-            >
-              <legend className="px-1 text-sm font-medium text-slate-300">
-                Two-step verification
-              </legend>
-              <p className="text-xs leading-5 text-slate-400">
-                Only required for accounts that have it enabled.
-              </p>
+            <details className="mt-5" open={secondFactorNeeded}>
+              <summary className="cursor-pointer text-sm font-medium text-slate-300">
+                Two-step verification (required for platform)
+              </summary>
+              <fieldset
+                className={`mt-3 rounded-xl border p-4 ${
+                  secondFactorNeeded ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
+                }`}
+              >
+                <legend className="sr-only">Two-step verification</legend>
+                <p className="text-xs leading-5 text-slate-400">
+                  Only required for accounts that have it enabled.
+                </p>
               <div className="mt-3">
                 {useRecovery ? (
                   <label className="block text-sm text-slate-300">
@@ -267,7 +276,8 @@ export default function SuperAdminLoginForm({
                   Enter a current code or recovery code, then select Sign in again.
                 </p>
               ) : null}
-            </fieldset>
+              </fieldset>
+            </details>
 
             <p aria-live="polite" className="mt-5 min-h-5 text-sm text-rose-300">
               {error}
@@ -276,6 +286,27 @@ export default function SuperAdminLoginForm({
               {submitting ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+
+          <details className="mt-5">
+            <summary className="cursor-pointer text-sm font-medium text-accent">
+              More sign-in options
+            </summary>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link
+                href={otpPath({
+                  channel: 'EMAIL',
+                  purpose: 'PASSWORDLESS_LOGIN',
+                  audience: 'PLATFORM',
+                  email: email.trim(),
+                  next: '/super-admin',
+                })}
+                className="rounded-full border border-white/20 px-6 py-3 text-sm transition hover:border-accent hover:text-accent"
+              >
+                Email me a platform sign-in code
+              </Link>
+            </div>
+            <p className="mt-4 text-xs leading-5 text-slate-500">{LINKED_WHATSAPP_COPY}</p>
+          </details>
 
           {identity ? (
             <section className="mt-6 rounded-2xl border border-accent/40 bg-panel p-5">

@@ -64,10 +64,21 @@ async function call(method, path, body, options = {}) {
   return { status: response.status, payload, response };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 const idem = () => randomUUID();
 const writeHeaders = () => ({ 'Idempotency-Key': idem() });
 const prisma = new PrismaClient();
 const suffix = randomUUID().slice(0, 8);
+const password = 'SmokeTest-Passphrase-2026';
 
 async function waitFor(load, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
@@ -98,13 +109,14 @@ try {
   const registered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 5 Smoke',
     email: `smoke5-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Smoke Org 5 ${suffix}`,
   }, {
     expect: 201,
     check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
   });
   const org = registered.payload.data.organizations[0];
+  await verifyAndLogin(registered.payload.data.user.email, password, { jarName: 'a' });
   assert(jars.get('a').has('gym_access'), 'access cookie issued');
 
   const outlets = await call('GET', '/api/v1/outlets', undefined, { expect: 200 });
@@ -192,12 +204,13 @@ try {
   void detail;
 
   // --- Tenant isolation and T13 ---------------------------------------------
-  await call('POST', '/api/v1/auth/register', {
+  const other = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 5 Other',
     email: `smoke5-other-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Other Org 5 ${suffix}`,
   }, { expect: 201, jarName: 'b' });
+  await verifyAndLogin(other.payload.data.user.email, password, { jarName: 'b' });
 
   await call('GET', `/api/v1/automation/workflows/${workflow.id}`, undefined, {
     expect: 404, jarName: 'b', code: 'WORKFLOW_NOT_FOUND',

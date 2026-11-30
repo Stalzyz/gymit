@@ -18,6 +18,7 @@ import { SessionService, type IssuedTokens } from '../../platform/auth/session.s
 import { MailService } from '../../platform/mail/mail.service';
 import { AuditService } from '../../platform/audit/audit.service';
 import { assertPasswordLoginEnabled } from '../../platform/access-control/password-login.guard';
+import { TenantContextService } from '../../platform/tenant/tenant-context.service';
 import type { AcceptInvitationDto, CreateInvitationDto } from './invitations.dto';
 
 const INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -40,6 +41,7 @@ export class InvitationsService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly config: AppConfigService,
+    private readonly tenants: TenantContextService,
   ) {}
 
   async create(context: TenantContext, dto: CreateInvitationDto): Promise<unknown> {
@@ -164,8 +166,16 @@ export class InvitationsService {
               email,
               passwordHash,
               ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+              // Accepting an invitation requires possession of the emailed
+              // single-use token, which proves control of this address.
+              emailVerifiedAt: new Date(),
               status: 'ACTIVE',
             },
+          });
+        } else if (existingUser && !existingUser.emailVerifiedAt) {
+          await tx.user.update({
+            where: { id: userId },
+            data: { emailVerifiedAt: new Date() },
           });
         }
 
@@ -198,6 +208,9 @@ export class InvitationsService {
       },
     );
 
+    // Accepting replaces the member's role assignments; invalidate cached
+    // permissions/outlets so the new role takes effect on the next request.
+    await this.tenants.bumpPermissionVersion(lookup.organizationId);
     await this.redis.client.del(inviteKey(tokenHash(dto.token)));
     await this.audit.write({
       organizationId: lookup.organizationId,

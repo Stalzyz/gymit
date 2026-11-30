@@ -84,6 +84,16 @@ async function call(method, path, body, options = {}) {
   return { status: response.status, payload, response };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 async function fetchText(path, options = {}) {
   const response = await fetch(`${PWA_BASE}${path}`, options);
   const text = await response.text();
@@ -121,6 +131,7 @@ async function webhook(body, signature, eventId) {
 const prisma = new PrismaClient();
 const suffix = randomUUID().slice(0, 8);
 const password = 'MemberSmoke-Passphrase-2026';
+const staffPassword = 'SmokeTest-Passphrase-2026';
 
 try {
   console.log(`Phase 7 live smoke against ${BASE} and ${PWA_BASE}`);
@@ -135,13 +146,14 @@ try {
   const registered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 7 Smoke Owner',
     email: `smoke7-owner-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password: staffPassword,
     organizationName: `Smoke Org 7 ${suffix}`,
   }, {
     expect: 201,
     check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
   });
   const orgId = registered.payload.data.organizations[0].organizationId;
+  await verifyAndLogin(registered.payload.data.user.email, staffPassword, { jarName: 'staff' });
   const outlets = await call('GET', '/api/v1/outlets', undefined, { expect: 200 });
   const outletId = outlets.payload.data[0]?.id;
   assert(Boolean(outletId), 'owner has an outlet');
@@ -504,9 +516,10 @@ try {
   const other = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 7 Other Owner',
     email: `smoke7-other-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password: staffPassword,
     organizationName: `Other Org 7 ${suffix}`,
   }, { jarName: 'other', expect: 201 });
+  await verifyAndLogin(other.payload.data.user.email, staffPassword, { jarName: 'other' });
   const otherOrgId = other.payload.data.organizations[0].organizationId;
   const headerLeak = await call('GET', '/api/v1/member/profile', undefined, {
     jarName: 'memberA',

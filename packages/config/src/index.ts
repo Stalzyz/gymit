@@ -41,6 +41,19 @@ export const envSchema = z.object({
   WHATSAPP_PROVIDER_MODE: z.enum(['mock', 'live']).default('mock'),
   /** Password sign-in stays paused until production readiness is explicitly signed off. */
   AUTH_PASSWORD_LOGIN_ENABLED: booleanFlag,
+  /** Email OTP is the primary second factor. Absent secret derives one from SESSION_SECRET. */
+  OTP_SECRET: optionalSecret,
+  OTP_TTL_SECONDS: z.coerce.number().int().min(1).max(3600).default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+  /** Optional WhatsApp OTP via Meta Cloud API. Missing credentials fail closed. */
+  WHATSAPP_AUTH_TEMPLATE_NAME: optionalSecret,
+  WHATSAPP_ACCESS_TOKEN: optionalSecret,
+  WHATSAPP_PHONE_NUMBER_ID: optionalSecret,
+  /** Optional Google sign-in. Missing credentials fail closed. */
+  GOOGLE_CLIENT_ID: optionalSecret,
+  GOOGLE_CLIENT_SECRET: optionalSecret,
+  GOOGLE_REDIRECT_URI: optionalSecret,
   /** Member portal check-in QR lifetime. Short by default; smokes may shorten it further. */
   MEMBER_QR_TTL_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
   /** Signed provider-to-app email events; webhook fails closed without it. */

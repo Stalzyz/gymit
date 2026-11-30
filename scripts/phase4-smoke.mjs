@@ -90,10 +90,21 @@ async function signedWebhook(path, body, secret, header) {
   return { status: response.status, payload: await response.json() };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 const suffix = randomUUID().slice(0, 8);
 const digits = BigInt(`0x${suffix}`).toString().padStart(9, '6').slice(-9);
 const memberPhone = `+919${digits}`;
 const memberEmail = `smoke4-${suffix}@example.invalid`;
+const password = 'SmokeTest-Passphrase-2026';
 const prisma = new PrismaClient();
 
 try {
@@ -106,13 +117,14 @@ try {
   const registered = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 4 Smoke',
     email: `smoke4-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Smoke Org 4 ${suffix}`,
   }, {
     expect: 201,
     check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
   });
   const org = registered.payload.data.organizations[0];
+  await verifyAndLogin(registered.payload.data.user.email, password, { jarName: 'a' });
   assert(jars.get('a').has('gym_access'), 'access cookie issued');
 
   const outlets = await call('GET', '/api/v1/outlets', undefined, { expect: 200 });
@@ -387,12 +399,13 @@ try {
   assert(suppressed.payload.data.status === 'SUPPRESSED', 'suppression blocks every email send');
 
   // --- Tenant isolation -------------------------------------------------------
-  await call('POST', '/api/v1/auth/register', {
+  const other = await call('POST', '/api/v1/auth/register', {
     name: 'Phase 4 Other',
     email: `smoke4-other-${suffix}@example.invalid`,
-    password: 'SmokeTest-Passphrase-2026',
+    password,
     organizationName: `Other Org 4 ${suffix}`,
   }, { expect: 201, jarName: 'b' });
+  await verifyAndLogin(other.payload.data.user.email, password, { jarName: 'b' });
 
   await call('POST', '/api/v1/integrations/whatsapp/connect', {
     wabaId: `waba_other_${suffix}`,

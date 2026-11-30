@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   HttpException,
   NotFoundException,
@@ -10,15 +11,36 @@ import { randomUUID } from 'node:crypto';
 import type { TenantContext } from '@gym-saas/types';
 import { AuditService } from '../../platform/audit/audit.service';
 import { AppConfigService } from '../../platform/config/config.service';
-import { normalizeEmail, randomToken, tokenHash } from '../../platform/auth/auth.tokens';
+import { normalizeEmail, randomToken, tokenHash, safeEqual } from '../../platform/auth/auth.tokens';
+import { AuthService, type GoogleCallbackResult } from '../../platform/auth/auth.service';
 import { PasswordService } from '../../platform/auth/password.service';
 import { RateLimitService } from '../../platform/auth/rate-limit.service';
 import { MemberSessionService } from '../../platform/auth/member-session.service';
 import type { MemberIssuedTokens } from '../../platform/auth/member-session.service';
+import { OtpService, type OtpVerificationResult } from '../../platform/auth/otp.service';
+import { normalizeWhatsappNumber } from '../../platform/auth/whatsapp-auth.client';
+import {
+  assertAudience,
+  contactForDto,
+  mapOtpAudience,
+  mapOtpPurpose,
+  toPublicChallenge,
+  type PublicOtpChallenge,
+} from '../../platform/auth/otp.contract';
+import type {
+  AuthOtpRequestDto,
+  AuthOtpResendDto,
+  AuthOtpVerifyDto,
+  GoogleStartDto,
+  PasswordResetWithOtpDto,
+} from '../../platform/auth/otp.dto';
 import { MailService } from '../../platform/mail/mail.service';
 import { PrismaService } from '../../platform/database/prisma.service';
 import { RedisService } from '../../platform/cache/redis.service';
-import { withTenantTransaction } from '../../platform/database/tenant-transaction';
+import {
+  withPlatformContext,
+  withTenantTransaction,
+} from '../../platform/database/tenant-transaction';
 import { TenantContextService } from '../../platform/tenant/tenant-context.service';
 import { assertPasswordLoginEnabled } from '../../platform/access-control/password-login.guard';
 import type {
@@ -30,6 +52,10 @@ import type {
 const INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
 const LOGIN_WINDOW_SECONDS = 15 * 60;
 const MAX_LOGIN_ATTEMPTS = 10;
+const RESET_TTL_SECONDS = 30 * 60;
+
+const memberResetKey = (hash: string): string => `member:password-reset:${hash}`;
+const memberResetUserKey = (userId: string): string => `member:password-reset:user:${userId}`;
 
 /**
  * Anonymous invite acceptance cannot know the tenant before resolving the
@@ -64,6 +90,11 @@ export interface MemberAuthResult {
   tokens: MemberIssuedTokens;
 }
 
+export type MemberOtpVerifyResult =
+  | { verified: true; purpose: 'EMAIL_VERIFICATION' | 'WHATSAPP_VERIFICATION' }
+  | { verified: true; purpose: 'PASSWORD_RESET'; accepted: true; resetToken: string }
+  | (MemberAuthResult & { verified: true; purpose: 'LOGIN' });
+
 @Injectable()
 export class MemberAuthService {
   private readonly dummyHash: Promise<string>;
@@ -78,6 +109,8 @@ export class MemberAuthService {
     private readonly mail: MailService,
     private readonly audit: AuditService,
     private readonly config: AppConfigService,
+    private readonly otp: OtpService,
+    private readonly auth: AuthService,
   ) {
     this.dummyHash = this.passwords.hash(randomToken());
   }
@@ -422,6 +455,257 @@ export class MemberAuthService {
         status: resolved.organizationStatus,
       },
     };
+  }
+
+  // --- Member OTP / Google authentication --------------------------------------
+
+  async requestOtp(
+    dto: AuthOtpRequestDto,
+    ip?: string,
+    requestId?: string,
+  ): Promise<PublicOtpChallenge> {
+    assertAudience(dto.audience, 'MEMBER');
+    if (dto.purpose === 'WHATSAPP_LOGIN' && dto.channel !== 'WHATSAPP') {
+      throw new BadRequestException({
+        code: 'OTP_CHANNEL_MISMATCH',
+        message: 'WhatsApp sign-in requires the WhatsApp channel',
+      });
+    }
+    if (
+      (dto.purpose === 'PASSWORDLESS_LOGIN' ||
+        dto.purpose === 'PASSWORD_RECOVERY' ||
+        dto.purpose === 'EMAIL_VERIFICATION') &&
+      dto.channel !== 'EMAIL'
+    ) {
+      throw new BadRequestException({
+        code: 'OTP_CHANNEL_MISMATCH',
+        message: 'This recovery or sign-in flow requires the email channel',
+      });
+    }
+    if (dto.purpose === 'WHATSAPP_VERIFICATION' && dto.channel !== 'WHATSAPP') {
+      throw new BadRequestException({
+        code: 'OTP_CHANNEL_MISMATCH',
+        message: 'WhatsApp verification requires the WhatsApp channel',
+      });
+    }
+    const contact = contactForDto(dto);
+    if (dto.purpose === 'WHATSAPP_LOGIN') await this.assertVerifiedWhatsappMember(contact);
+
+    const challenge = await this.otp.request({
+      purpose: mapOtpPurpose(dto.purpose),
+      channel: dto.channel,
+      audience: mapOtpAudience(dto.audience),
+      contact,
+      ...(ip !== undefined ? { ip } : {}),
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+    return toPublicChallenge(challenge, this.config);
+  }
+
+  async resendOtp(
+    dto: AuthOtpResendDto,
+    ip?: string,
+    requestId?: string,
+  ): Promise<PublicOtpChallenge> {
+    return toPublicChallenge(await this.otp.resend(dto.challengeId, ip, requestId), this.config);
+  }
+
+  async verifyOtp(
+    dto: AuthOtpVerifyDto,
+    ip?: string,
+    requestId?: string,
+  ): Promise<MemberOtpVerifyResult> {
+    if (!dto.code) {
+      throw new BadRequestException({
+        code: 'OTP_CODE_REQUIRED',
+        message: 'A verification code is required',
+      });
+    }
+    const verified = await this.otp.verify(dto.challengeId, dto.code, ip, requestId);
+    if (verified.audience !== 'MEMBER') {
+      throw new BadRequestException({
+        code: 'OTP_AUDIENCE_MISMATCH',
+        message: 'This code belongs to a different sign-in audience',
+      });
+    }
+
+    if (verified.purpose === 'PASSWORD_RESET') {
+      if (!verified.userId) throw this.invalidOtpRecipient();
+      return {
+        verified: true,
+        purpose: 'PASSWORD_RESET',
+        accepted: true,
+        resetToken: await this.issueResetToken(verified.userId),
+      };
+    }
+
+    if (verified.purpose === 'LOGIN') {
+      if (!verified.userId || !verified.memberId) throw this.invalidOtpRecipient();
+      if (verified.channel === 'WHATSAPP') {
+        await this.assertVerifiedWhatsappMember(verified.contact);
+      }
+      const resolved = await this.resolveByUser(verified.userId);
+      if (!resolved || resolved.memberId !== verified.memberId) {
+        throw new UnauthorizedException({
+          code: 'MEMBER_ACCOUNT_INACTIVE',
+          message: 'This account is not linked to an active membership record',
+        });
+      }
+      const tokens = await this.sessions.issue(
+        verified.userId,
+        resolved.memberId,
+        resolved.organizationId,
+      );
+      await this.prisma.user.update({
+        where: { id: verified.userId },
+        data: { lastLoginAt: new Date() },
+      });
+      await this.audit.write({
+        organizationId: resolved.organizationId,
+        actorType: 'USER',
+        actorId: verified.userId,
+        action: 'member.auth.otp_login',
+        targetType: 'member',
+        targetId: resolved.memberId,
+        reason: 'Member portal OTP sign-in',
+        ...(requestId !== undefined ? { requestId } : {}),
+      });
+      return { verified: true, purpose: 'LOGIN', ...sessionResult(resolved, tokens) };
+    }
+
+    if (!verified.memberId || !verified.organizationId) throw this.invalidOtpRecipient();
+    const actorUserId = verified.userId ?? (await this.memberActor(verified));
+    if (!actorUserId) throw this.invalidOtpRecipient();
+
+    if (verified.purpose === 'EMAIL_VERIFICATION') {
+      await this.otp.markMemberEmailVerified(verified.memberId, verified.organizationId, actorUserId);
+    } else if (verified.purpose === 'WHATSAPP_VERIFICATION') {
+      await this.otp.markMemberWhatsAppVerified(
+        verified.memberId,
+        verified.organizationId,
+        actorUserId,
+        verified.contact,
+      );
+    } else {
+      throw new BadRequestException({
+        code: 'OTP_PURPOSE_MISMATCH',
+        message: 'This code cannot be used on this route',
+      });
+    }
+    return { verified: true, purpose: verified.purpose };
+  }
+
+  async resetPassword(
+    dto: PasswordResetWithOtpDto,
+    requestId?: string,
+  ): Promise<{ accepted: true }> {
+    let userId: string;
+    let hash: string;
+    if (dto.challengeId) {
+      if (!dto.code) {
+        throw new BadRequestException({
+          code: 'OTP_CODE_REQUIRED',
+          message: 'A verification code is required with this challenge',
+        });
+      }
+      const verified = await this.otp.verify(dto.challengeId, dto.code);
+      if (verified.purpose !== 'PASSWORD_RESET' || verified.audience !== 'MEMBER' || !verified.userId) {
+        throw new BadRequestException({
+          code: 'OTP_PURPOSE_MISMATCH',
+          message: 'This code was not issued for a password reset',
+        });
+      }
+      userId = verified.userId;
+      hash = tokenHash(randomToken());
+    } else {
+      if (!dto.token) {
+        throw new BadRequestException({
+          code: 'RESET_CREDENTIAL_REQUIRED',
+          message: 'A reset token or a verified code is required',
+        });
+      }
+      hash = tokenHash(dto.token);
+      const storedUserId = await this.redis.client.get(memberResetKey(hash));
+      if (!storedUserId) throw new BadRequestException('Reset token is invalid or expired');
+      const currentHash = await this.redis.client.get(memberResetUserKey(storedUserId));
+      if (!currentHash || !safeEqual(currentHash, hash)) {
+        throw new BadRequestException('Reset token is invalid or expired');
+      }
+      userId = storedUserId;
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await this.passwords.hash(dto.password) },
+    });
+    await this.sessions.revokeAllForUser(userId);
+    await this.redis.client.del(memberResetKey(hash), memberResetUserKey(userId));
+    await this.audit.write({
+      actorType: 'USER',
+      actorId: userId,
+      action: 'member.auth.password_reset',
+      reason: 'Member password reset completed',
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+    return { accepted: true };
+  }
+
+  async googleStart(dto: GoogleStartDto, requestId?: string): Promise<{ authorizationUrl: string }> {
+    return this.auth.startGoogle({ ...dto, audience: 'MEMBER' }, requestId);
+  }
+
+  async googleCallback(
+    code: string,
+    state: string,
+    requestId?: string,
+  ): Promise<GoogleCallbackResult> {
+    return this.auth.handleGoogleCallback(code, state, requestId);
+  }
+
+  private async issueResetToken(userId: string): Promise<string> {
+    const token = randomToken();
+    const hash = tokenHash(token);
+    await this.redis.client.set(memberResetKey(hash), userId, 'EX', RESET_TTL_SECONDS);
+    await this.redis.client.set(memberResetUserKey(userId), hash, 'EX', RESET_TTL_SECONDS);
+    return token;
+  }
+
+  private async assertVerifiedWhatsappMember(contact: string): Promise<void> {
+    const number = normalizeWhatsappNumber(contact);
+    const member = await withPlatformContext(this.prisma, async (tx) =>
+      tx.member.findFirst({
+        where: {
+          whatsappNumber: number,
+          whatsappVerifiedAt: { not: null },
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
+        select: { id: true },
+      }),
+    );
+    if (!member) {
+      throw new ForbiddenException({
+        code: 'WHATSAPP_NUMBER_NOT_VERIFIED',
+        message: 'This WhatsApp number is not linked to a verified member account',
+      });
+    }
+  }
+
+  private async memberActor(verified: OtpVerificationResult): Promise<string | null> {
+    return withPlatformContext(this.prisma, async (tx) => {
+      const member = await tx.member.findFirst({
+        where: { id: verified.memberId!, organizationId: verified.organizationId! },
+        select: { userId: true },
+      });
+      return member?.userId ?? null;
+    });
+  }
+
+  private invalidOtpRecipient(): BadRequestException {
+    return new BadRequestException({
+      code: 'OTP_INVALID',
+      message: 'Verification code is invalid or expired',
+    });
   }
 
   private invalidInvitation(): never {

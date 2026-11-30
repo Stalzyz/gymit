@@ -13,6 +13,7 @@ export default async function SuperAdminLoginPage({
     <SuperAdminLoginForm
       passwordLoginEnabled={passwordLoginEnabled()}
       signedOut={params.signedOut === '1'}
+      memberBaseUrl={process.env.MEMBER_WEB_BASE_URL ?? 'http://localhost:3100'}
     />
   );
 }

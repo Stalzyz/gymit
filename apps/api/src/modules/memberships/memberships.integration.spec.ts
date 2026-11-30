@@ -9,6 +9,7 @@ import { MailService } from '../../platform/mail/mail.service';
 import {
   bodyData,
   cookieValue,
+  createMailStub,
   registerOwner,
   type CapturedMail,
   type RegisteredOwner,
@@ -29,14 +30,7 @@ async function createMembershipHarness(): Promise<TestHarness> {
     imports: [AppModule, MembershipPlansModule, MembershipsModule],
   })
     .overrideProvider(MailService)
-    .useValue({
-      sendInvitation: async (to: string, _organizationName: string, inviteUrl: string) => {
-        mail.push({ kind: 'invitation', to, url: inviteUrl });
-      },
-      sendPasswordReset: async (to: string, resetUrl: string) => {
-        mail.push({ kind: 'reset', to, url: resetUrl });
-      },
-    })
+    .useValue(createMailStub(mail))
     .compile();
 
   const app = moduleRef.createNestApplication();

@@ -23,6 +23,13 @@ admin dashboard reads it through the typed API client. Phase 9 (production readi
 implemented and locally verified — see `docs/security/AUDIT_EVIDENCE.md` for final gate results
 and `docs/runbooks/` for deployment-time procedures.
 
+Authentication is email-first: email + password, mandatory email OTP verification, passwordless
+email OTP login and email OTP password recovery. WhatsApp OTP verification/login is optional and
+only for previously verified/linked WhatsApp numbers (official Meta WhatsApp Cloud API with an
+approved `AUTHENTICATION` template); Google sign-in is optional. There is no SMS channel, no SMS
+workflow and no SMS OTP database field. OTP challenges are short-lived Redis records, never SQL
+tables. See the [authentication contract](#authentication-contract) below.
+
 ## Repository layout
 
 ```
@@ -65,8 +72,9 @@ adds redirects so the documented paths resolve without duplicating authorization
 | Spec path | Canonical path | Behaviour |
 | --- | --- | --- |
 | `/login` | `/login` | Staff sign-in; role is resolved by the API after authentication |
-| `/register`, `/forgot-password`, `/reset-password` | same paths | Backend-connected forms, paused while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
-| `/verify-otp` | `/verify-otp` | Reserved informational page; no OTP API exists yet |
+| `/register` | `/register` | Full name, email, password and optional WhatsApp number; email OTP verification is mandatory, WhatsApp verification offers a visible **Skip for now** and never blocks workspace provisioning |
+| `/forgot-password`, `/reset-password` | same paths | Email OTP password recovery; interactive flows fail closed while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
+| `/verify-otp` | `/verify-otp` | Email OTP verification and passwordless email OTP login; WhatsApp OTP only for previously verified/linked numbers |
 | `/preview` | `/preview` | Public read-only UI preview; no session, no API calls, no tenant data |
 | `/super-admin/login`, `/super-admin/mfa` | same paths | Platform sign-in and MFA enrollment |
 | `/super-admin/dashboard` | `/super-admin` | Redirect alias |
@@ -76,6 +84,22 @@ adds redirects so the documented paths resolve without duplicating authorization
 
 There is deliberately no public role selector. The API resolves identity, active memberships,
 outlet grants and permissions from the httpOnly session.
+
+### Authentication contract
+
+| Audience | OTP routes (under `/api/v1`) | Google route |
+| --- | --- | --- |
+| Staff / global users | `/auth/otp/request`, `/auth/otp/resend`, `/auth/otp/verify` | `/auth/google/start` |
+| Members | `/member/auth/otp/request`, `/member/auth/otp/resend`, `/member/auth/otp/verify` | `/member/auth/google/start` |
+| Super admins | `/super-admin/otp/request`, `/super-admin/otp/resend`, `/super-admin/otp/verify` | — |
+
+Staff, member and platform variants share the same request/verify shape. OTP routes are anonymous
+but fail closed behind `AUTH_PASSWORD_LOGIN_ENABLED` (default `false` in production; CI/test opt
+in) and enforce explicit rate limits; WhatsApp and Google routes fail closed with
+`PROVIDER_NOT_CONFIGURED` when credentials or the approved template are absent. Refresh, logout
+and `me` stay available for session cleanup. Codes are hashed before storage, expire in five
+minutes, allow five attempts, have a 60-second resend cooldown and are single-use, with audit
+events on every request/resend/verify/failure.
 
 Open decisions are listed at the end of each architecture document and must be settled before
 the phase that depends on them. Do not resolve them by inventing business rules in code.
@@ -106,7 +130,8 @@ covers CRM → invoices/PDF → payments/refunds → signed webhook replay and a
 org; start the API with `RAZORPAY_WEBHOOK_SECRET` to exercise the signed replay path, otherwise
 the smoke asserts fail-closed `503 PAYMENT_GATEWAY_UNAVAILABLE`. `corepack pnpm smoke:phase4`
 exercises WhatsApp/email policy, signed webhooks and real local SMTP, and reports live sandbox
-delivery as `UNVERIFIED`; start the API with `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` and
+delivery as `UNVERIFIED` (the delivery gate itself is `PENDING DEPLOYMENT`); start the API with
+`META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN` and
 `EMAIL_WEBHOOK_SECRET` to cover the signed paths. `corepack pnpm smoke:phase5` exercises the
 automation lifecycle, dedupe, cancellation, tenant isolation and OpenAPI with throwaway orgs;
 restart recovery and retry-without-duplicate are covered by the real Postgres/Redis integration
@@ -155,15 +180,18 @@ Phase 9 production readiness is implemented and locally verified: security gate 
 audit, load-test tooling, Dockerfiles, Nginx, env templates, runbooks, Prometheus/Grafana
 monitoring and the ClamAV sidecar are in place. Final results are in
 `docs/security/AUDIT_EVIDENCE.md`; operator procedures are in `docs/runbooks/`. A real
-`pg_dump`/`pg_restore` drill into a clean database passed locally. Gates that require a production
-rollout — India data residency evidence, TLS activation and ClamAV EICAR scan — remain
-`PENDING DEPLOYMENT`. A prioritised follow-up backlog is in
+`pg_dump`/`pg_restore` drill into a clean database passed locally; the production-backup restore
+must still be repeated in the rollout ticket. Gates that require a production rollout — India data
+residency evidence, TLS activation, ClamAV EICAR scan, production backup restore, Meta
+authentication/message delivery and hosted-email delivery — remain `PENDING DEPLOYMENT`; none is
+claimed as a deployment-time PASS. A prioritised follow-up backlog is in
 `docs/development/IMPROVEMENT_SUGGESTIONS.md`.
 
 Custom domains are deferred in favour of slug-based subdomains, and billing stays INR-only on a
 platform Razorpay account; local development falls back to a mock checkout when Razorpay
-credentials are absent. Real Meta sandbox and hosted-email sandbox delivery remain `UNVERIFIED`
-pending credentials; local SMTP, consent policy and signed webhooks are verified. Leak-matrix
+credentials are absent. Real Meta sandbox delivery (including the WhatsApp OTP `AUTHENTICATION`
+template) and hosted-email sandbox delivery remain `PENDING DEPLOYMENT` pending credentials;
+local SMTP, consent policy and signed webhooks are verified. Leak-matrix
 T1–T22 is green, including the Phase 4/5 T11/T13 scenarios; recorded results are in
 `docs/security/AUDIT_EVIDENCE.md`. Phase 8 is implemented and verified: its integration tests,
 live smoke, fresh deploy and all-app builds pass. See

@@ -8,6 +8,7 @@ import { MetricsModule } from './platform/metrics/metrics.module';
 import { AccessControlModule } from './platform/access-control/access-control.module';
 import { AuditModule } from './platform/audit/audit.module';
 import { AuthModule } from './platform/auth/auth.module';
+import { OtpModule } from './platform/auth/otp.module';
 import { MailModule } from './platform/mail/mail.module';
 import { CryptoModule } from './platform/crypto/crypto.module';
 import { MessagingModule } from './platform/messaging/messaging.module';
@@ -48,6 +49,7 @@ import { MemberPortalModule } from './modules/member-portal/member-portal.module
     EventsModule,
     TenantModule,
     AuthModule,
+    OtpModule,
     PlatformModule,
     SaasBillingModule,
     AccessControlModule,

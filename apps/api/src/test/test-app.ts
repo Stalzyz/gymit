@@ -6,12 +6,15 @@ import request, { type Response } from 'supertest';
 import { expect } from 'vitest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../app.setup';
+import { RedisService } from '../platform/cache/redis.service';
 import { MailService } from '../platform/mail/mail.service';
 
 export interface CapturedMail {
-  kind: 'invitation' | 'member-invitation' | 'reset';
+  kind: 'invitation' | 'member-invitation' | 'reset' | 'otp';
   to: string;
   url: string;
+  /** Six-digit code, captured only from the in-memory OTP mail stub. */
+  code?: string;
 }
 
 export interface TestHarness {
@@ -20,18 +23,19 @@ export interface TestHarness {
   owner: PrismaClient;
   /** RLS-enforced connection for raw isolation assertions. */
   appRole: PrismaClient;
+  /** Direct Redis access for deterministic OTP throttle setup in tests. */
+  redis?: RedisService;
   mail: CapturedMail[];
   origin: string;
   close(): Promise<void>;
 }
 
 /**
- * Boots the real module with the production middleware chain. Only outbound
- * email is replaced: database, Redis, sessions, guards and permissions are real.
+ * Single stub shape for every integration harness. Keep it in sync with
+ * MailService so registration and OTP delivery cannot 500 inside tests.
  */
-export async function createTestHarness(): Promise<TestHarness> {
-  const mail: CapturedMail[] = [];
-  const mailStub = {
+export function createMailStub(mail: CapturedMail[]) {
+  return {
     sendInvitation: async (to: string, _organizationName: string, inviteUrl: string) => {
       mail.push({ kind: 'invitation', to, url: inviteUrl });
     },
@@ -41,11 +45,21 @@ export async function createTestHarness(): Promise<TestHarness> {
     sendPasswordReset: async (to: string, resetUrl: string) => {
       mail.push({ kind: 'reset', to, url: resetUrl });
     },
+    sendEmailOtp: async (to: string, code: string, _purpose?: string) => {
+      mail.push({ kind: 'otp', to, url: '', code });
+    },
   };
+}
 
+/**
+ * Boots the real module with the production middleware chain. Only outbound
+ * email is replaced: database, Redis, sessions, guards and permissions are real.
+ */
+export async function createTestHarness(): Promise<TestHarness> {
+  const mail: CapturedMail[] = [];
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(MailService)
-    .useValue(mailStub)
+    .useValue(createMailStub(mail))
     .compile();
 
   const app = moduleRef.createNestApplication({ rawBody: true });
@@ -63,6 +77,7 @@ export async function createTestHarness(): Promise<TestHarness> {
     app,
     owner,
     appRole,
+    redis: app.get(RedisService),
     mail,
     origin: new URL(config.values.WEB_BASE_URL).origin,
     async close() {
@@ -119,5 +134,17 @@ export async function registerOwner(
   expect(response.status).toBe(201);
   const organizations = bodyData<{ organizations: Array<{ organizationId: string }> }>(response)
     .organizations;
-  return { email, organizationId: organizations[0]!.organizationId, response };
+
+  // Registration no longer issues a session: verification is the first factor.
+  // Existing isolation tests need a verified, cookie-bearing owner session.
+  await harness.owner.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  const login = await request(harness.app.getHttpServer())
+    .post('/api/v1/auth/login')
+    .set('Origin', harness.origin)
+    .send({ email, password: TEST_PASSWORD });
+  expect(login.status).toBe(200);
+  return { email, organizationId: organizations[0]!.organizationId, response: login };
 }

@@ -84,7 +84,7 @@ Rules that follow from this diagram:
 | App | Audience | Route group | Auth | Notes |
 | --- | --- | --- | --- | --- |
 | `apps/admin` | Gym owner, manager, reception, sales, accountant, trainer | `/(dashboard)` | Session cookie, org membership | One Next.js app, navigation and permissions differ by role |
-| `apps/member-pwa` | Gym members | `/`, `/invite`, `/offline` | Distinct member httpOnly session | Installable manifest + shell-only offline cache; same-origin BFF; invitation password setup |
+| `apps/member-pwa` | Gym members | `/`, `/invite`, `/offline` | Distinct member httpOnly session | Installable manifest + shell-only offline cache; same-origin BFF; invitation password setup and email OTP login |
 | `apps/api` | All clients | — | Cookie or bearer | Single authorization choke point |
 | `apps/worker` | None | — | Internal only | No public port |
 
@@ -105,8 +105,9 @@ audience and adds redirects so the documented paths resolve without duplicating 
 | Spec path | Canonical path | Behaviour |
 | --- | --- | --- |
 | `/login` | `/login` | Staff sign-in; role is resolved by the API after authentication |
-| `/register`, `/forgot-password`, `/reset-password` | same paths | Backend-connected forms, paused while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
-| `/verify-otp` | `/verify-otp` | Reserved informational page; no OTP API exists yet |
+| `/register` | `/register` | Full name, email, password and optional WhatsApp number; email OTP verification is mandatory, WhatsApp verification offers a visible **Skip for now** and never blocks workspace provisioning |
+| `/forgot-password`, `/reset-password` | same paths | Email OTP password recovery; interactive flows fail closed while `AUTH_PASSWORD_LOGIN_ENABLED=false` |
+| `/verify-otp` | `/verify-otp` | Email OTP verification and passwordless email OTP login; WhatsApp OTP only for previously verified/linked numbers |
 | `/preview` | `/preview` | Public read-only UI preview; no session, no API calls, no tenant data |
 | `/super-admin/login`, `/super-admin/mfa` | same paths | Platform sign-in and MFA enrollment |
 | `/super-admin/dashboard` | `/super-admin` | Redirect alias |
@@ -117,6 +118,28 @@ audience and adds redirects so the documented paths resolve without duplicating 
 There is deliberately no public role selector. The API resolves global identity, active
 organization memberships, outlet grants and permissions from the httpOnly session. A single staff
 member with two organizations gets an organization switcher rather than two logins.
+
+### Authentication contract
+
+Primary auth is email + password with mandatory email OTP verification, passwordless email OTP
+login and email OTP password recovery. WhatsApp OTP verification/login is optional and limited to
+previously verified/linked numbers via the official Meta WhatsApp Cloud API with an approved
+`AUTHENTICATION` template; Google sign-in uses authorization code + PKCE. SMS OTP has no channel,
+workflow or database field. OTP challenges are Redis records with hashed codes, five-minute
+expiry, five attempts, a 60-second resend cooldown, single-use semantics, explicit rate limits and
+audit events; they are never persisted in SQL tables.
+
+| Audience | OTP routes (under `/api/v1`) | Google route |
+| --- | --- | --- |
+| Staff / global users | `/auth/otp/request`, `/auth/otp/resend`, `/auth/otp/verify` | `/auth/google/start` |
+| Members | `/member/auth/otp/request`, `/member/auth/otp/resend`, `/member/auth/otp/verify` | `/member/auth/google/start` |
+| Super admins | `/super-admin/otp/request`, `/super-admin/otp/resend`, `/super-admin/otp/verify` | — |
+
+All variants share the request/verify shape. OTP routes are anonymous but fail closed behind
+`AUTH_PASSWORD_LOGIN_ENABLED` (default `false` in production; CI/test opt in), which gates every
+interactive auth flow, not only password login. Refresh, logout and `me` stay available for
+session cleanup; WhatsApp and Google fail closed with `PROVIDER_NOT_CONFIGURED` without credentials
+or the approved template.
 
 ### Frontend data flow
 
@@ -139,7 +162,7 @@ apps/api/src/
 │   ├── config/          # typed env schema, fail-fast at boot
 │   ├── database/        # PrismaService, tenant transaction helper
 │   ├── tenant/          # TenantContext, resolver, guards
-│   ├── authn/           # sessions, password, tokens, gym owner/staff MFA
+│   ├── authn/           # sessions, password, email/WhatsApp OTP, Google, MFA
 │   ├── authz/           # permission guard, policy evaluation
 │   ├── http/            # filters, interceptors, pagination, request id
 │   ├── crypto/          # envelope encryption, hashing
@@ -356,6 +379,7 @@ slow-query log at 200 ms, error tracking with release tagging.
 | Org settings/branding | Redis, 5 min | `org:{orgId}:settings` | On settings write |
 | Dashboard aggregates | Redis, 60 s | `org:{orgId}:dash:{outletId}:{date}` | TTL only |
 | Session | Redis | `sess:{sessionId}` | Logout / revocation |
+| OTP challenge / attempts / resend / rate marker | Redis | `otp:challenge:{hash}`, `otp:recipient:{purpose}:{channel}:{hash}`, `otp:resend:{hash}`, `otp:rate:{hash}:{ip}` | Five-minute TTL, single use, consumed on verify or invalidated on resend |
 
 Every key is namespaced by `organizationId` — a cache key without the tenant is a bug, not a
 style choice. No cache of member PII or financial records beyond request-scoped memory.
@@ -370,6 +394,7 @@ style choice. No cache of member PII or financial records beyond request-scoped 
 | Postgres | 503, no partial writes |
 | WhatsApp / email provider | Messages queued with backoff, surface "delayed" status to staff |
 | Razorpay | Checkout unavailable, existing invoices unaffected; webhook replay safe; local dev uses a mock checkout when credentials are absent, while platform renewal webhooks stay HMAC-verified and event-id deduped |
+| WhatsApp / Google auth provider | Optional flows fail closed with `503 PROVIDER_NOT_CONFIGURED` when Cloud API credentials/template or OAuth credentials are absent; email OTP and email/password remain the primary paths; refresh/logout/me stay available |
 | Object storage | Uploads fail fast; reads served from CDN if configured |
 
 Queue policy: exponential backoff (1 m, 5 m, 30 m, 2 h, 6 h), max 6 attempts, then DLQ with
@@ -403,6 +428,7 @@ node, 10 min per execution) and are cancellable.
 | Meta Embedded Signup requires Tech Provider status | Blocks Phase 4 onboarding | Apply early; ship manual token connection as fallback |
 | Gapless invoice numbering under concurrency | Compliance | Counter row locked in the same transaction; load test |
 | WhatsApp template policy changes | Messaging breaks | Templates synced from Meta, no hardcoded names, per-org category mapping |
+| Auth treated as SMS-style phone verification | Wrong channel, no delivery evidence | No SMS channel or field; email OTP primary, WhatsApp OTP only for previously verified/linked numbers with an approved `AUTHENTICATION` template |
 | Automation runaway loops (workflow triggers itself) | Cost, spam | Per-org send rate limits, loop detection on `(workflow, entity)` within window |
 | Financial immutability violated by "edit payment" requests | Audit failure | Corrections only via refund/credit-note/adjustment entries |
 
@@ -417,7 +443,7 @@ remain deferred until a measured need exists. Do not guess.
 | # | Question | Options | Recommended / implemented | Blocks |
 | --- | --- | --- | --- | --- |
 | O1 | Session strategy for admin | httpOnly cookie vs bearer JWT | **Implemented in Phase 1**: cookie + rotating refresh, API on same registrable domain | Resolved |
-| O2 | Member PWA login | Phone OTP vs password vs magic link | **Resolved in Phase 7**: password only, provisioned through a staff-issued signed email invite; phone OTP and magic link stay reserved | Resolved |
+| O2 | Member PWA login | Email/password vs OTP | **Resolved**: staff-issued email invite + password, passwordless email OTP login and optional WhatsApp OTP limited to previously verified/linked numbers; SMS OTP and magic links are removed | Resolved |
 | O3 | Razorpay ownership | Platform account vs per-org accounts | **Implemented in Phase 3**: platform env credentials and webhook secret; resolve org from stored order/receipt; reserve `payment_gateway_accounts` schema only, no per-org credentials in use | Resolved |
 | O4 | GST/invoice specifics | Inclusive vs exclusive tax, HSN/SAC, state-wise CGST/SGST/IGST | **Implemented in Phase 3**: exclusive prices; CGST+SGST intra-state, IGST inter-state from org vs customer state; item HSN/SAC; `taxRate` stored as a percent like `18.0000` | Resolved |
 | O11 | WhatsApp onboarding | Embedded Signup OAuth vs manual token | **Manual token first (Phase 4)**: per-org WABA/phone-number/token with envelope encryption; Embedded Signup reserved | Resolved in Phase 4 |
@@ -431,6 +457,8 @@ remain deferred until a measured need exists. Do not guess.
 | O9 | Currency | INR only vs multi | **Implemented in Phase 1**: INR only, `currency` column reserved | Resolved |
 | O10 | Super Admin identity | Separate user table vs flag on users | **Implemented in Phase 1**: `platform_users` table | Resolved |
 | O15 | Per-org custom domains | Custom domain vs slug subdomain | **Deferred in Phase 8**: slug-based subdomains only | Deferred |
+| O16 | Authentication channels | Email-only vs phone/SMS vs multi-provider | **Resolved**: email + password, mandatory email OTP verification, passwordless email OTP login and email OTP recovery; optional WhatsApp OTP for linked numbers and Google sign-in; no SMS | Resolved |
+| O17 | Auth fail-closed scope | Password routes only vs all interactive auth | **Resolved**: `AUTH_PASSWORD_LOGIN_ENABLED` gates password, OTP and Google flows for staff/member/platform; refresh/logout/me stay available | Resolved |
 
 ---
 

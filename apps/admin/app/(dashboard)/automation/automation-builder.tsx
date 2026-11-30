@@ -135,12 +135,12 @@ export default function AutomationBuilder({ initialWorkflows, initialError }: Bu
     setSelectedNodeId(null);
   };
 
-  const run = async (fn: () => Promise<unknown>, success: string): Promise<void> => {
+  const run = async (fn: () => Promise<unknown>, success: string | (() => string)): Promise<void> => {
     setError(null);
     setNotice(null);
     try {
       await fn();
-      setNotice(success);
+      setNotice(typeof success === 'function' ? success() : success);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Automation request failed');
     }
@@ -169,10 +169,12 @@ export default function AutomationBuilder({ initialWorkflows, initialError }: Bu
 
   const loadExecutions = async (): Promise<void> => {
     if (!selectedId) return;
+    let loadedCount = 0;
     await run(async () => {
       const result = await api.automation.executions({ workflowId: selectedId, limit: 20 });
       setExecutions(result.items);
-    }, `Loaded ${executions.length} executions.`);
+      loadedCount = result.items.length;
+    }, () => `Loaded ${loadedCount} executions.`);
   };
 
   const openExecution = async (id: string): Promise<void> => {

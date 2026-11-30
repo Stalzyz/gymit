@@ -10,6 +10,16 @@ const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:3001';
 /** Only these API families may be reached through the proxy. */
 const ALLOWED_PREFIXES = ['super-admin/', 'billing/', 'auth/mfa/'];
 
+/** Platform OTP and session endpoints, named exactly as the API exposes them. */
+const ALLOWED_EXACT_PATHS = new Set([
+  'super-admin/otp/request',
+  'super-admin/otp/resend',
+  'super-admin/otp/verify',
+  'super-admin/refresh',
+  'super-admin/me',
+  'super-admin/logout',
+]);
+
 function resolveTarget(request: NextRequest): string | null {
   const path = request.nextUrl.pathname
     .replace(/^\/api\/platform\//, '')
@@ -18,6 +28,7 @@ function resolveTarget(request: NextRequest): string | null {
     .filter(Boolean)
     .join('/');
   if (
+    !ALLOWED_EXACT_PATHS.has(path) &&
     !ALLOWED_PREFIXES.some(
       (prefix) => path === prefix.replace(/\/$/, '') || path.startsWith(prefix),
     )
@@ -58,8 +69,9 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const body = await upstream.text();
   const responseHeaders = new Headers({ 'Cache-Control': 'no-store' });
-  const setCookie = upstream.headers.get('set-cookie');
-  if (setCookie) responseHeaders.set('set-cookie', setCookie);
+  for (const value of upstream.headers.getSetCookie()) {
+    responseHeaders.append('set-cookie', value);
+  }
   const upstreamContentType = upstream.headers.get('content-type');
   if (upstreamContentType) responseHeaders.set('content-type', upstreamContentType);
   return new NextResponse(body || null, {

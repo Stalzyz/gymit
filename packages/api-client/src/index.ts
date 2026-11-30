@@ -4,8 +4,16 @@ import type {
   AttendanceDevice,
   AttendanceQuery,
   AttendanceRecord,
+  AuthOtpChallengeView,
+  AuthOtpRecoveryResult,
+  AuthOtpRequestInput,
+  AuthOtpSessionResult,
+  AuthOtpVerifiedResult,
+  AuthOtpVerifyInput,
   AuthSession,
   AssignLeadInput,
+  GoogleAuthStartInput,
+  GoogleAuthStartResult,
   AutomationExecutionView,
   AutomationGraph,
   AutomationLogView,
@@ -491,6 +499,17 @@ export const createApiClient = (options: ApiClientOptions) => {
         post<{ accepted: true }>('/api/v1/auth/forgot-password', { email }),
       resetPassword: (token: string, password: string) =>
         post<{ accepted: true }>('/api/v1/auth/reset-password', { token, password }),
+      requestOtp: (input: AuthOtpRequestInput) =>
+        post<AuthOtpChallengeView>('/api/v1/auth/otp/request', input),
+      resendOtp: (challengeId: string) =>
+        post<AuthOtpChallengeView>('/api/v1/auth/otp/resend', { challengeId }),
+      verifyOtp: (input: AuthOtpVerifyInput) =>
+        post<AuthOtpVerifiedResult | AuthOtpRecoveryResult | AuthOtpSessionResult>(
+          '/api/v1/auth/otp/verify',
+          input,
+        ),
+      googleStart: (input: GoogleAuthStartInput) =>
+        post<GoogleAuthStartResult>('/api/v1/auth/google/start', input),
     },
 
     organizations: {
@@ -1060,6 +1079,17 @@ export const createApiClient = (options: ApiClientOptions) => {
       refresh: () => post<{ refreshed: true }>('/api/v1/member/auth/refresh'),
       logout: () => post<{ loggedOut: true }>('/api/v1/member/auth/logout'),
       me: () => data<MemberAuthSession>('/api/v1/member/auth/me'),
+      requestOtp: (input: AuthOtpRequestInput) =>
+        post<AuthOtpChallengeView>('/api/v1/member/auth/otp/request', input),
+      resendOtp: (challengeId: string) =>
+        post<AuthOtpChallengeView>('/api/v1/member/auth/otp/resend', { challengeId }),
+      verifyOtp: (input: AuthOtpVerifyInput) =>
+        post<AuthOtpVerifiedResult | AuthOtpRecoveryResult | AuthOtpSessionResult>(
+          '/api/v1/member/auth/otp/verify',
+          input,
+        ),
+      googleStart: (input: GoogleAuthStartInput) =>
+        post<GoogleAuthStartResult>('/api/v1/member/auth/google/start', input),
     },
 
     /**
@@ -1132,6 +1162,15 @@ export const createApiClient = (options: ApiClientOptions) => {
       setupMfa: () => post<MfaSetupResult>('/api/v1/super-admin/mfa/setup'),
       enableMfa: (code: string) =>
         post<MfaEnableResult>('/api/v1/super-admin/mfa/enable', { code }),
+      requestOtp: (input: AuthOtpRequestInput) =>
+        post<AuthOtpChallengeView>('/api/v1/super-admin/otp/request', input),
+      resendOtp: (challengeId: string) =>
+        post<AuthOtpChallengeView>('/api/v1/super-admin/otp/resend', { challengeId }),
+      verifyOtp: (input: AuthOtpVerifyInput) =>
+        post<AuthOtpVerifiedResult | AuthOtpRecoveryResult | AuthOtpSessionResult>(
+          '/api/v1/super-admin/otp/verify',
+          input,
+        ),
       organizations: (query: { search?: string; status?: string } = {}) =>
         data<OrganizationBillingSummary[]>(
           `/api/v1/super-admin/organizations${queryString(query)}`,

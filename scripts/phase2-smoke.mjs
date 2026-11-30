@@ -2,10 +2,15 @@
 // Usage: corepack pnpm smoke:phase2   (loads .env via scripts/with-env.mjs)
 // Creates one throwaway organization and its records; never uses seeded demo data.
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const requireApi = createRequire(new URL('../apps/api/package.json', import.meta.url));
+const { PrismaClient } = requireApi('@prisma/client');
 
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3001';
 const ORIGIN = process.env.WEB_BASE_URL ?? 'http://localhost:3000';
 const jar = new Map();
+const prisma = new PrismaClient();
 let pass = 0;
 
 function assert(condition, label, detail) {
@@ -39,9 +44,20 @@ async function call(method, path, body, { expect, code, check } = {}) {
   return { status: response.status, payload };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 const suffix = randomUUID().slice(0, 8);
 const digits = BigInt(`0x${suffix}`).toString().padStart(9, '6').slice(-9);
 const email = `smoke-${suffix}@example.invalid`;
+const password = 'SmokeTest-Passphrase-2026';
 
 console.log(`Phase 2 live smoke against ${BASE}`);
 await call('GET', '/health', undefined, {
@@ -52,13 +68,14 @@ await call('GET', '/health', undefined, {
 const registered = await call('POST', '/api/v1/auth/register', {
   name: 'Phase 2 Smoke',
   email,
-  password: 'SmokeTest-Passphrase-2026',
+  password,
   organizationName: `Smoke Org ${suffix}`,
 }, {
   expect: 201,
   check: (data) => assert(data.organizations?.length === 1, 'register provisions one org'),
 });
 const org = registered.payload.data.organizations[0];
+await verifyAndLogin(email, password);
 assert(jar.has('gym_access'), 'access cookie issued');
 
 await call('GET', '/api/v1/auth/me', undefined, {
@@ -250,3 +267,4 @@ for (const path of [
 }
 
 console.log(`Phase 2 live smoke passed: ${pass} assertions`);
+await prisma.$disconnect();

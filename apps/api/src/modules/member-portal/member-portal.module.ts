@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AccessControlModule } from '../../platform/access-control/access-control.module';
 import { AuditModule } from '../../platform/audit/audit.module';
 import { AuthModule } from '../../platform/auth/auth.module';
+import { OtpModule } from '../../platform/auth/otp.module';
 import { MailModule } from '../../platform/mail/mail.module';
 import { TenantModule } from '../../platform/tenant/tenant.module';
 import { AttendanceModule } from '../attendance/attendance.module';
@@ -19,6 +20,7 @@ import { MemberPortalService } from './member-portal.service';
     AccessControlModule,
     AuditModule,
     AuthModule,
+    OtpModule,
     MailModule,
     TenantModule,
     AttendanceModule,

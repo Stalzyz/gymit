@@ -296,6 +296,13 @@ model User {
   phone        String?    @unique @db.VarChar(20)
   passwordHash       String     @db.Text
   status             UserStatus @default(ACTIVE)
+  /// Email OTP verification; registration provisions immediately but sign-in requires this.
+  emailVerifiedAt    DateTime?  @db.Timestamptz(6)
+  /// Optional WhatsApp OTP contact, separate from the legacy phone field.
+  whatsappNumber     String?    @db.VarChar(20)
+  whatsappVerifiedAt DateTime?  @db.Timestamptz(6)
+  /// Google subject claim; set only after an authorization-code exchange.
+  googleSubject      String?    @unique @db.VarChar(254)
   /// Optional owner/staff MFA. Platform Super Admins have a separate mandatory flow.
   mfaEnabled         Boolean    @default(false)
   mfaSecretEncrypted String?    @db.Text
@@ -355,6 +362,11 @@ model PlatformUser {
   role               PlatformRole           @default(SUPPORT)
   mfaEnabled         Boolean                @default(false)
   mfaSecretEncrypted String?                @db.Text
+  /// Existing platform accounts are backfilled as verified by the phase 10 migration.
+  emailVerifiedAt    DateTime?              @db.Timestamptz(6)
+  whatsappNumber     String?                @db.VarChar(20)
+  whatsappVerifiedAt DateTime?              @db.Timestamptz(6)
+  googleSubject      String?                @unique @db.VarChar(254)
   createdAt          DateTime               @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime               @updatedAt @db.Timestamptz(6)
   recoveryCodes      PlatformRecoveryCode[]
@@ -809,6 +821,9 @@ model Member {
   name           String       @db.VarChar(160)
   phone          String       @db.VarChar(20)
   email          String?      @db.VarChar(254)
+  emailVerifiedAt    DateTime? @db.Timestamptz(6)
+  whatsappNumber     String?
+  whatsappVerifiedAt DateTime? @db.Timestamptz(6)
   gender         String?      @db.VarChar(20)
   dob            DateTime?    @db.Date
   status         MemberStatus @default(ACTIVE)

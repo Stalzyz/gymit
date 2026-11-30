@@ -6,7 +6,9 @@ runbook set (`DEPLOYMENT.md`, `BACKUP_RESTORE.md`, `ROLLBACK.md`, `MONITORING.md
 `SECURITY_OPERATIONS.md`). This runbook records **how** to deploy and what evidence to keep. A local
 `pg_dump`/`pg_restore` drill into a clean database passed; a production-backup restore must still
 be repeated in the rollout change ticket. Gates that require a production rollout (India residency
-evidence, TLS activation and ClamAV EICAR scan) remain `PENDING DEPLOYMENT`.
+evidence, TLS activation, ClamAV EICAR scan, production backup restore, Meta authentication/message
+delivery and hosted-email delivery) remain `PENDING DEPLOYMENT`; no deployment-time PASS is claimed
+for them.
 
 ## 0. Deployment-time India data residency gate (hard requirement)
 
@@ -50,11 +52,21 @@ cp .env.grafana.example .env.grafana
 App containers receive `.env.production`; Grafana receives only `.env.grafana`. Both files are
 optional at Compose parse time so local development still works without them.
 
-Password sign-in is fail-closed: keep `AUTH_PASSWORD_LOGIN_ENABLED=false` for the initial rollout.
-The API guard rejects staff, super-admin, member and invitation password routes before credentials
-are checked, while refresh, logout and `me` keep working so sessions can be cleaned up. The three
-UI sign-in and invitation screens show a paused state from the same flag. Flip the flag to `true` only
-in the approved go-live change after the Phase 9 gates and deployment evidence are signed off.
+Interactive auth is fail-closed: keep `AUTH_PASSWORD_LOGIN_ENABLED=false` for the initial rollout
+(it defaults to `false`; CI/test opt in). The guard rejects password login/registration/recovery,
+email OTP request/resend/verify and Google start for staff, members and super admins before any
+credential is checked. Anonymous OTP routes are behind the same flag with explicit rate limits;
+refresh, logout, logout-all, `me` and MFA management keep working so sessions can be cleaned up.
+The UI screens (`/login`, `/super-admin/login`, `/register`, `/verify-otp`, `/forgot-password`,
+`/reset-password`) show a paused state from the same flag. Flip the flag to `true` only in the
+approved go-live change after the gates and deployment evidence are signed off.
+
+WhatsApp OTP and Google sign-in are credential-gated. Supply the platform Meta Cloud API access
+token, phone-number id and approved `AUTHENTICATION` template name, plus Google client id, secret
+and redirect URI, from the secret manager; without them those routes fail closed with
+`503 PROVIDER_NOT_CONFIGURED`. Meta template approval/delivery remains `PENDING DEPLOYMENT`, as does
+hosted-email delivery. Registration must not require WhatsApp: the visible **Skip for now** path
+provisions the workspace with email OTP verification alone. No SMS channel exists to fall back to.
 
 ## 2. Edge/TLS preparation
 
@@ -124,6 +136,11 @@ docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q clama
 docker compose --profile prod ps \
   > ".infra/evidence/$STAMP/ps-final.txt"
 ```
+
+For the auth gate, record in the evidence directory: the `AUTH_PASSWORD_LOGIN_ENABLED` value, a
+denied interactive auth response (`403 PASSWORD_LOGIN_DISABLED`), continued availability of
+refresh/logout/`me`, and whether WhatsApp/Google credentials are present (missing credentials must
+return `503 PROVIDER_NOT_CONFIGURED`, never a simulated success).
 
 Prometheus target/alert state and Grafana login checks are in `MONITORING.md`. A rollout is
 complete only when every referenced evidence file exists and shows the expected result.

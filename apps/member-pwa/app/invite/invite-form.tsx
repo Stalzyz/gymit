@@ -154,7 +154,8 @@ export default function InviteForm({
           Ask your gym&apos;s front desk to send a fresh invitation to your email.
         </p>
         <p className="mt-6 text-xs text-slate-500">
-          Phone/OTP sign-in is reserved and not enabled. Your gym must issue an invitation.
+          Your gym must issue an invitation. Sign-in codes are sent by email, and Google sign-in is
+          available from the member sign-in page.
         </p>
       </main>
     );

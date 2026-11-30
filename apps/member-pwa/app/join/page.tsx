@@ -49,7 +49,7 @@ export default function JoinPage() {
         </Link>
       </div>
       <p className="mt-6 text-xs text-slate-500">
-        Phone/OTP sign-in is reserved and not enabled. Ask your gym to send an invitation email.
+        Ask your gym to send a portal invitation to your email. Sign-in codes are sent by email.
       </p>
     </main>
   );

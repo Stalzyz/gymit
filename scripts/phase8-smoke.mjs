@@ -86,6 +86,16 @@ async function call(method, path, body, options = {}) {
   return { status: response.status, payload, response };
 }
 
+// Registration provisions the tenant but issues no session. Verify the
+// throwaway user in the local DB, then sign in through the real login route.
+async function verifyAndLogin(email, password, options = {}) {
+  await prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  });
+  return call('POST', '/api/v1/auth/login', { email, password }, { expect: 200, ...options });
+}
+
 const platform = (method, path, body, options = {}) =>
   call(method, `/api/platform${path}`, body, { base: ADMIN_BASE, ...options });
 
@@ -134,6 +144,7 @@ async function registerTenant(label, jarName) {
       check: (data) => assert(data.organizations?.length === 1, `${label}: register provisions one org`),
     },
   );
+  await verifyAndLogin(result.payload.data.user.email, TENANT_PASSWORD, { jarName });
   return { email, organizationId: result.payload.data.organizations[0].organizationId };
 }
 

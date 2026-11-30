@@ -27,11 +27,11 @@ const readIdentity = (value: unknown): PlatformIdentity | null => {
     typeof platformUserId !== 'string' ||
     typeof email !== 'string' ||
     (role !== 'SUPER_ADMIN' && role !== 'SUPPORT') ||
-    typeof mfaEnabled !== 'boolean'
+    mfaEnabled !== undefined && typeof mfaEnabled !== 'boolean'
   ) {
     return null;
   }
-  return { platformUserId, email, role, mfaEnabled };
+  return { platformUserId, email, role, mfaEnabled: mfaEnabled === true };
 };
 
 const isSecondFactorError = (code: string, message: string): boolean =>
@@ -45,6 +45,12 @@ const friendlyError = (code: string, message: string): string => {
   }
   if (isSecondFactorError(code, message)) {
     return 'This platform account uses two-step verification. Enter a current code below.';
+  }
+  if (code === 'VALIDATION_ERROR' && /property code|isLength/i.test(message)) {
+    return 'Enter the current 6–8 digit authenticator code, or switch to a recovery code.';
+  }
+  if (code === 'VALIDATION_ERROR' && /property email|isEmail/i.test(message)) {
+    return 'Enter a valid platform email address, for example admin@gymit.com.';
   }
   if (/invalid platform credentials/i.test(message)) {
     return 'Platform email or password was not recognised. Check both and try again.';
@@ -93,7 +99,7 @@ export default function SuperAdminLoginForm({
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email,
+          email: email.trim(),
           password,
           ...(code.trim() ? { code: code.trim() } : {}),
           ...(recoveryCode.trim() ? { recoveryCode: recoveryCode.trim() } : {}),

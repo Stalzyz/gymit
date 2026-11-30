@@ -101,22 +101,67 @@ Images are built from the repository root with pnpm 9.15.9 / Node 22 and run as 
 `DATABASE_URL` at build time is a dummy value used only for Prisma generation; no secret is a
 build argument. The Next.js apps bake the internal `API_BASE_URL=http://api:3001` into rewrites.
 
-## 4. Start, migrate and bootstrap
+## 4. Bootstrap → migrate → verify (strict order)
+
+Roles and default privileges are a prerequisite for Prisma migrations: the first migration grants
+to `gym_app` and `gym_platform`, so applying migrations before the bootstrap fails on a fresh
+database. Use `scripts/db/bootstrap-app-role.sh`; it is idempotent (safe on a fresh or an existing
+DB) and only **tightens** privileges — it never grants broad table DML.
+
+**Fresh Docker Compose database.** The Postgres init script creates the roles once when the data
+directory is empty; the idempotent bootstrap re-run below corrects its broad defaults before any
+migration runs:
+
+```bash
+set -a; . ./.env.production; set +a
+docker compose --profile prod up -d postgres
+until docker compose exec -T postgres pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+
+# psql client required on the operator host (or any psql-enabled jump host).
+POSTGRES_HOST=127.0.0.1:${POSTGRES_PORT:-5433} sh scripts/db/bootstrap-app-role.sh
+```
+
+**Managed / remote Postgres** (no Compose Postgres service): load the same environment from
+`.env.production` and point `POSTGRES_HOST` at the database host:
+
+```bash
+set -a; . ./.env.production; set +a
+POSTGRES_HOST=db.internal.example.com:5432 sh scripts/db/bootstrap-app-role.sh
+```
+
+Then apply migrations and verify in this order; never reverse them:
 
 ```bash
 docker compose --profile prod up -d
 docker compose --profile prod ps > ".infra/evidence/$STAMP/ps-after-up.txt"
-docker compose exec -w /app/apps/api api pnpm prisma:validate
+docker compose exec -w /app/apps/api api pnpm prisma:validate \
+  > ".infra/evidence/$STAMP/prisma-validate.log" 2>&1
 docker compose exec -w /app/apps/api api pnpm prisma:deploy \
   > ".infra/evidence/$STAMP/migrate.log" 2>&1
 docker compose exec api pnpm db:verify \
   > ".infra/evidence/$STAMP/db-verify.log" 2>&1
-docker compose exec api pnpm platform:bootstrap \
+docker compose exec -w /app/apps/api api pnpm platform:bootstrap \
   > ".infra/evidence/$STAMP/platform-bootstrap.log" 2>&1
 ```
 
-`prisma:deploy` applies migrations only; never reset a database with real data. All commands run
-inside the API container so the RLS-enforced roles and Compose network DNS are used.
+`prisma:deploy` applies only unapplied migrations and is safe to re-run; never reset a database
+with real data. Start the API/worker only after `db:verify` passes. `db:verify` asserts the global
+plan catalogue contract from `20261130160000_tenant_plan_grants`: `gym_app` has SELECT-only on
+`public.subscription_plans`, while `gym_platform` retains DML for platform administration.
+
+Two migrations were added after `20261130150000_phase10_auth_contacts` and are applied by
+`prisma migrate deploy` in this order:
+
+1. `20261130160000_tenant_plan_grants` — revokes `gym_app` DML on `subscription_plans` and makes
+   future owner-created tables SELECT-only by default for the tenant runtime.
+2. `20261130161000_drop_unused_payment_gateway_credentials` — drops the three dormant encrypted
+   credential columns from `payment_gateway_accounts` while keeping the table, its FORCE RLS
+   policy, composite uniqueness, FKs and grants. Razorpay credentials stay in platform env.
+
+Never edit an already-applied migration. `prisma validate` checks `schema.prisma` only; after the
+credential-column drop the `PaymentGatewayAccount` model still declares the three fields because
+`schema.prisma` is outside this deployment change set. Removing those declarations is a tracked
+schema-owner follow-up and is not a runtime dependency.
 
 ## 5. Post-deploy checks
 

@@ -107,12 +107,10 @@ export default function InviteForm({
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
             Sign-in paused
           </p>
-          <h2 className="mt-2 text-xl font-medium">
-            Password setup is off until production is ready
-          </h2>
+          <h2 className="mt-2 text-xl font-medium">Invitation setup is unavailable here</h2>
           <p className="mt-2 text-sm leading-6 text-amber-100/80">
-            Portal invitations are intentionally paused. No password has been requested and your gym
-            cannot issue a new invitation while sign-in is paused.
+            This environment is not accepting new portal invitations. Your invitation remains safe;
+            ask your gym to resend it after access is enabled.
           </p>
         </section>
         <div className="mt-8 flex flex-wrap gap-3 text-sm">

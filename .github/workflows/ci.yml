@@ -80,6 +80,9 @@ jobs:
       - name: Audit dependencies (high/critical block the build)
         run: pnpm audit --audit-level=high
 
+      - name: Assert shipped auth templates stay fail-closed
+        run: pnpm guard:fail-closed
+
       - name: Validate and generate Prisma client
         run: |
           pnpm prisma:validate

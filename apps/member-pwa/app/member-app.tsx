@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import type {
   ClassBookingView,
   FitnessClassView,
@@ -23,6 +23,7 @@ import type {
   PlanAssignmentView,
 } from '@gym-saas/types';
 import { api, messageOf } from '@/lib/api';
+import { safeBrandTheme } from '@/lib/branding';
 
 type Tab = 'overview' | 'attendance' | 'payments' | 'fitness' | 'alerts' | 'support' | 'referrals' | 'devices';
 type Envelope<T> = { data: T[]; meta?: { total?: number } };
@@ -98,15 +99,27 @@ export function MemberApp({
     );
   }
 
+  const theme = safeBrandTheme(session.organization.theme);
+  const themeStyle = {
+    '--brand-primary': theme.primaryColor,
+    '--brand-secondary': theme.secondaryColor,
+    '--brand-accent': theme.accentColor,
+    '--brand-background': theme.backgroundColor,
+    '--brand-surface': theme.surfaceColor,
+    '--brand-text': theme.textColor,
+  } as CSSProperties;
+
   return (
-    <Dashboard
-      session={session}
-      onLogout={async () => {
-        await api.memberAuth.logout();
-        window.location.assign('/?signedOut=1');
-      }}
-      onSessionChanged={loadSession}
-    />
+    <div style={themeStyle}>
+      <Dashboard
+        session={session}
+        onLogout={async () => {
+          await api.memberAuth.logout();
+          window.location.assign('/?signedOut=1');
+        }}
+        onSessionChanged={loadSession}
+      />
+    </div>
   );
 }
 

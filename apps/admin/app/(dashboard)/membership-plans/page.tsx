@@ -1,6 +1,7 @@
 import type { MembershipPlan } from '@gym-saas/types';
 import { EmptyState, ErrorState } from '../../../components/state-views';
 import { messageOf, serverApi } from '../../../lib/api';
+import PlanCreateForm from './plan-create-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export default async function MembershipPlansPage() {
 
   return (
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
+      <PlanCreateForm />
       <h2 className="text-xl font-medium">Membership plans</h2>
       {error ? <ErrorState message={error} /> : null}
       <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">

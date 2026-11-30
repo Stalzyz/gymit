@@ -184,11 +184,11 @@ export function PasswordLoginPaused({
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
         Sign-in paused
       </p>
-      <h2 className="mt-2 text-xl font-medium">Password sign-in is off until production is ready</h2>
-      <p className="mt-2 text-sm leading-6 text-amber-100/80">
-        {audience} sign-in is intentionally paused. No password has been requested. Existing sessions
-        keep working, and session cleanup (refresh, logout and account details) stays available.
-      </p>
+       <h2 className="mt-2 text-xl font-medium">Sign-in is unavailable in this environment</h2>
+       <p className="mt-2 text-sm leading-6 text-amber-100/80">
+         {audience} sign-in is disabled here. Existing sessions keep working, and session cleanup
+         remains available.
+       </p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Link
           href="/preview"

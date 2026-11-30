@@ -110,7 +110,7 @@ export class OrganizationsService {
         select: { id: true },
       });
       if (!existing) throw new NotFoundException('Organization not found');
-      return tx.organization.update({
+      const updated = await tx.organization.update({
         where: { id },
         data: {
           ...(dto.name !== undefined ? { name: dto.name } : {}),
@@ -119,6 +119,32 @@ export class OrganizationsService {
           ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
         },
       });
+      const current = await tx.organizationSettings.findUnique({
+        where: { organizationId: id },
+        select: { settingsJson: true },
+      });
+      const theme = Object.fromEntries(
+        Object.entries({
+          primaryColor: dto.primaryColor,
+          secondaryColor: dto.secondaryColor,
+          accentColor: dto.accentColor,
+          backgroundColor: dto.backgroundColor,
+          surfaceColor: dto.surfaceColor,
+          textColor: dto.textColor,
+        }).filter(([, value]) => value !== undefined),
+      );
+      if (Object.keys(theme).length > 0) {
+        const existingSettings =
+          current?.settingsJson && typeof current.settingsJson === 'object' && !Array.isArray(current.settingsJson)
+            ? current.settingsJson
+            : {};
+        await tx.organizationSettings.upsert({
+          where: { organizationId: id },
+          create: { organizationId: id, settingsJson: { ...existingSettings, theme } },
+          update: { settingsJson: { ...existingSettings, theme } },
+        });
+      }
+      return updated;
     });
     await this.audit.write({
       organizationId: context.organizationId,

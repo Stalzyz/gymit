@@ -621,6 +621,134 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
     );
   });
 
+  it('purges a tenant with ISSUED invoices and POSTED journals without weakening immutability', async () => {
+    // Disposable tenant: its issued invoice and posted journal are exactly the
+    // rows whose immutability triggers used to block the cascade purge (R1).
+    const tenant = await registerOwner(harness, 'phase8-purge-immutable');
+
+    const draft = await http()
+      .post('/api/v1/invoices')
+      .set('Origin', harness.origin)
+      .set('Cookie', access(tenant))
+      .send({
+        customerName: 'Purge Test Customer',
+        items: [
+          {
+            itemType: 'MANUAL',
+            description: 'Immutable invoice line',
+            quantity: '1',
+            unitPrice: '250.00',
+            taxRate: '0',
+          },
+        ],
+      });
+    expect(draft.status).toBe(201);
+    const invoiceId = bodyData<{ id: string }>(draft).id;
+
+    const issued = await http()
+      .post(`/api/v1/invoices/${invoiceId}/issue`)
+      .set('Origin', harness.origin)
+      .set('Cookie', access(tenant))
+      .send({});
+    expect(issued.status).toBe(201);
+    expect(bodyData<{ status: string }>(issued).status).toBe('ISSUED');
+
+    // Expense creation posts a balanced journal entry through the tenant service.
+    const expense = await http()
+      .post('/api/v1/expenses')
+      .set('Origin', harness.origin)
+      .set('Cookie', access(tenant))
+      .send({
+        amount: '250.00',
+        date: new Date().toISOString().slice(0, 10),
+        paymentMethod: 'CASH',
+        description: 'Immutable posted journal',
+      });
+    expect(expense.status).toBe(201);
+
+    const journal = await harness.owner.journalEntry.findFirst({
+      where: { organizationId: tenant.organizationId, status: 'POSTED' },
+    });
+    expect(journal).not.toBeNull();
+    const journalId = journal!.id;
+    expect(
+      await harness.owner.journalLine.count({ where: { journalEntryId: journalId } }),
+    ).toBeGreaterThan(0);
+    expect(await harness.owner.invoiceItem.count({ where: { invoiceId } })).toBeGreaterThan(0);
+
+    // The immutability triggers are still live for normal flows outside purge.
+    await expect(
+      harness.owner.invoice.update({ where: { id: invoiceId }, data: { notes: 'tampered' } }),
+    ).rejects.toThrow(/issued invoices are immutable/);
+    await expect(harness.owner.invoice.delete({ where: { id: invoiceId } })).rejects.toThrow(
+      /issued invoices are immutable/,
+    );
+    await expect(
+      harness.owner.journalEntry.update({ where: { id: journalId }, data: { status: 'DRAFT' } }),
+    ).rejects.toThrow(/posted journal entries are immutable/);
+    await expect(
+      harness.owner.journalLine.deleteMany({ where: { journalEntryId: journalId } }),
+    ).rejects.toThrow(/lines of a posted journal entry are immutable/);
+
+    const softDelete = await http()
+      .post(`/api/v1/super-admin/organizations/${tenant.organizationId}/soft-delete`)
+      .set('Origin', harness.origin)
+      .set('Cookie', platformCookie(admin.cookie))
+      .send({ reason: 'phase8-purge-immutable' });
+    expect(softDelete.status).toBe(200);
+
+    await harness.owner.organization.update({
+      where: { id: tenant.organizationId },
+      data: { retentionExpiresAt: new Date(Date.now() - 60_000) },
+    });
+
+    const purged = await http()
+      .post(`/api/v1/super-admin/organizations/${tenant.organizationId}/purge`)
+      .set('Origin', harness.origin)
+      .set('Cookie', platformCookie(admin.cookie))
+      .send({ reason: 'phase8-purge-immutable-retention-elapsed' });
+    expect(purged.status).toBe(200);
+    expect(bodyData<{ purged: boolean }>(purged).purged).toBe(true);
+
+    expect(await harness.owner.organization.findUnique({ where: { id: tenant.organizationId } })).toBeNull();
+    expect(await harness.owner.invoice.findMany({ where: { organizationId: tenant.organizationId } })).toEqual([]);
+    expect(await harness.owner.invoiceItem.findMany({ where: { organizationId: tenant.organizationId } })).toEqual([]);
+    expect(
+      await harness.owner.journalEntry.findMany({ where: { organizationId: tenant.organizationId } }),
+    ).toEqual([]);
+    expect(
+      await harness.owner.journalLine.findMany({ where: { organizationId: tenant.organizationId } }),
+    ).toEqual([]);
+    expect(await harness.owner.expense.findMany({ where: { organizationId: tenant.organizationId } })).toEqual([]);
+
+    // The audit row survives the tenant deletion because audit_logs has no FK
+    // to organizations, and records the authorised purge and its row counts.
+    const purgeAudit = await harness.owner.auditLog.findFirst({
+      where: { action: 'platform.organization.purged', organizationId: tenant.organizationId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(purgeAudit).toMatchObject({
+      actorType: 'PLATFORM',
+      actorId: admin.id,
+      reason: expect.stringContaining('phase8-purge-immutable-retention-elapsed'),
+    });
+    expect(purgeAudit?.reason).toMatch(/invoices=1/);
+    expect(purgeAudit?.reason).toMatch(/journalEntries=1/);
+
+    const triggerState = await harness.owner.$queryRaw<Array<{ name: string; enabled: string }>>`
+      SELECT t.tgname AS name, t.tgenabled::text AS enabled
+      FROM pg_trigger t
+      WHERE t.tgname IN (
+        'invoices_issued_immutable',
+        'invoice_items_frozen_after_issue',
+        'journal_entries_posted_immutable',
+        'journal_lines_posted_immutable'
+      )
+    `;
+    expect(triggerState).toHaveLength(4);
+    expect(triggerState.every((row) => row.enabled === 'O')).toBe(true);
+  });
+
   it('makes owner MFA optional with single-use recovery codes and explicit disable', async () => {
     const tenant = await registerOwner(harness, 'phase8-owner-mfa');
     const setup = await http()

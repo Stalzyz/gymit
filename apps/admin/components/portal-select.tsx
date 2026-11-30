@@ -15,15 +15,7 @@ export const PORTAL_OPTIONS: ReadonlyArray<{ value: PortalKey; label: string }> 
   { value: 'CLIENT', label: 'Client' },
 ];
 
-export function PortalSelect({
-  current,
-  memberBaseUrl,
-  disabled = false,
-}: {
-  current: PortalKey;
-  memberBaseUrl: string;
-  disabled?: boolean;
-}) {
+export function PortalSelect({ current, memberBaseUrl }: { current: PortalKey; memberBaseUrl: string }) {
   const destination = (value: PortalKey): string => {
     if (value === 'SUPER_ADMIN') return '/super-admin/login';
     if (value === 'CLIENT') return memberBaseUrl.replace(/\/$/, '');
@@ -38,9 +30,8 @@ export function PortalSelect({
         Sign in as
         <select
           id="portal-select"
-          className="mt-1.5 w-full rounded-xl border border-white/10 bg-surface px-3.5 py-3 text-sm text-slate-100 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-1.5 w-full rounded-xl border border-white/10 bg-surface px-3.5 py-3 text-sm text-slate-100 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
           defaultValue={current}
-          disabled={disabled}
           onChange={(event) => {
             const selected = PORTAL_OPTIONS.find((option) => option.value === event.target.value);
             if (!selected) return;

@@ -5,6 +5,8 @@ import { PlatformSignOutButton } from '../../components/session-actions';
 import { messageOf } from '../../lib/api';
 import { platformApi } from '../../lib/platform-api';
 import OrganizationTable from './organization-table';
+import OrganizationSettingsForm from './organization-settings-form';
+import { CouponCreateForm, OrganizationCreateForm, PlanCreateForm, SubscriptionCreateForm } from './platform-create-forms';
 
 export const dynamic = 'force-dynamic';
 
@@ -74,6 +76,57 @@ function SectionShell({
   );
 }
 
+const platformSections = [
+  { href: '#organizations', label: 'Organizations' },
+  { href: '#billing-plans', label: 'Billing plans' },
+  { href: '#coupons', label: 'Coupons' },
+  { href: '#subscriptions', label: 'Subscriptions' },
+  { href: '#invoices', label: 'Invoices' },
+  { href: '#revenue', label: 'Revenue' },
+  { href: '#audit-logs', label: 'Audit logs' },
+];
+
+function PlatformSidebar() {
+  return (
+    <aside
+      aria-label="Platform navigation"
+      className="rounded-2xl border border-white/10 bg-panel p-4 min-[480px]:sticky min-[480px]:top-4 min-[480px]:h-[calc(100vh-2rem)] min-[480px]:overflow-y-auto sm:p-5"
+    >
+      <div className="mb-8">
+        <p className="text-sm uppercase tracking-[0.2em] text-accent">Gym SaaS</p>
+        <p className="mt-1 text-xs text-slate-500">Platform console</p>
+      </div>
+      <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+        Manage
+      </p>
+      <nav className="mt-3 space-y-1">
+        {platformSections.map((item) => (
+          <a
+            key={item.href}
+            href={item.href}
+            className="flex min-h-11 items-center rounded-xl px-3 text-sm text-slate-300 transition hover:bg-white/5 hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+      <div className="mt-8 border-t border-white/10 pt-5">
+        <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          Account
+        </p>
+        <div className="mt-3 space-y-2">
+          <Link href="/super-admin/mfa" className="block rounded-xl px-3 py-2 text-sm text-slate-300 hover:text-accent">
+            MFA setup
+          </Link>
+          <Link href="/" className="block rounded-xl px-3 py-2 text-sm text-slate-300 hover:text-accent">
+            Staff operations
+          </Link>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 export default async function SuperAdminPage() {
   const api = await platformApi();
   const [organizations, plans, coupons, subscriptions, invoices, revenue, auditLogs] =
@@ -118,24 +171,20 @@ export default async function SuperAdminPage() {
           SaaS administration and billing, read from the platform API with the forwarded session.
         </p>
       </div>
-      <nav className="flex flex-wrap gap-3 text-sm">
-        <Link href="/" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
-          Operations dashboard
-        </Link>
+      <div className="flex flex-wrap gap-3 text-sm">
         <Link href="/super-admin/login" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
           Sign in
         </Link>
-        <Link href="/super-admin/mfa" className="rounded-full border border-white/10 px-4 py-2 hover:border-accent hover:text-accent">
-          MFA setup
-        </Link>
         {!needsPlatformSignIn ? <PlatformSignOutButton /> : null}
-      </nav>
+      </div>
     </header>
   );
 
   if (needsPlatformSignIn) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 min-[480px]:grid-cols-[168px_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[220px_minmax(0,1fr)]">
+        <PlatformSidebar />
+        <div>
         {header}
         <section
           role="status"
@@ -158,13 +207,16 @@ export default async function SuperAdminPage() {
             </Link>
           </div>
         </section>
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      {header}
+    <main className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 min-[480px]:grid-cols-[168px_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[220px_minmax(0,1fr)]">
+      <PlatformSidebar />
+      <div>
+        {header}
 
       {unavailable.length > 0 ? (
         <p role="alert" className="mt-6 rounded-xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
@@ -193,41 +245,24 @@ export default async function SuperAdminPage() {
         ))}
       </section>
 
-      <nav
-        aria-label="Jump to a platform section"
-        className="sticky top-2 z-10 mt-6 flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-surface/95 p-2 text-xs backdrop-blur"
-      >
-        {[
-          { href: '#organizations', label: 'Organizations' },
-          { href: '#billing-plans', label: 'Plans' },
-          { href: '#coupons', label: 'Coupons' },
-          { href: '#subscriptions', label: 'Subscriptions' },
-          { href: '#invoices', label: 'Invoices' },
-          { href: '#revenue', label: 'Revenue' },
-          { href: '#audit-logs', label: 'Audit logs' },
-        ].map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="rounded-full border border-white/10 px-3 py-1.5 text-slate-300 transition hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent/40"
-          >
-            {link.label}
-          </a>
-        ))}
-      </nav>
-
       <div className="mt-6 space-y-6">
         <SectionShell
           id="organizations"
           title="Organizations"
           subtitle="Search tenants, check subscription status and spot accounts that need attention."
           error={organizations.error}
-          empty={organizations.data?.length === 0}
         >
           <OrganizationTable organizations={organizations.data ?? []} />
+          <OrganizationCreateForm />
+          {organizations.data?.[0] ? (
+            <OrganizationSettingsForm
+              organization={{ id: organizations.data[0].id, name: organizations.data[0].name }}
+            />
+          ) : null}
         </SectionShell>
 
-        <SectionShell id="billing-plans" title="Billing plans" error={plans.error} empty={plans.data?.length === 0}>
+        <SectionShell id="billing-plans" title="Billing plans" error={plans.error}>
+          <PlanCreateForm />
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -271,7 +306,8 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="coupons" title="Coupons" error={coupons.error} empty={coupons.data?.length === 0}>
+        <SectionShell id="coupons" title="Coupons" error={coupons.error}>
+          <CouponCreateForm />
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -316,7 +352,11 @@ export default async function SuperAdminPage() {
           </div>
         </SectionShell>
 
-        <SectionShell id="subscriptions" title="Subscriptions" error={subscriptions.error} empty={subscriptions.data?.length === 0}>
+        <SectionShell id="subscriptions" title="Subscriptions" error={subscriptions.error}>
+          <SubscriptionCreateForm
+            organizations={(organizations.data ?? []).map((item) => ({ id: item.id, name: item.name }))}
+            plans={(plans.data ?? []).map((item) => ({ id: item.id, name: item.name }))}
+          />
           <div className="mt-5 overflow-x-auto">
             <table className={tableClass}>
               <thead>
@@ -446,6 +486,7 @@ export default async function SuperAdminPage() {
             </table>
           </div>
         </SectionShell>
+      </div>
       </div>
     </main>
   );

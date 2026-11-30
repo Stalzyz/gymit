@@ -22,6 +22,7 @@
     "typecheck": "node scripts/dev-tools.mjs typecheck",
     "test": "node scripts/dev-tools.mjs test",
     "check": "node scripts/dev-tools.mjs check",
+    "guard:fail-closed": "node scripts/assert-fail-closed.mjs",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",

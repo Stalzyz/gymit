@@ -15,6 +15,7 @@ import {
 } from '../database/platform-prisma.service';
 import { PrismaService } from '../database/prisma.service';
 import { SaasBillingModule } from '../saas-billing/saas-billing.module';
+import { RolesModule } from '../../modules/roles/roles.module';
 import { MfaModule } from './mfa.module';
 import { PlatformAdminService } from './platform-admin.service';
 import {
@@ -108,6 +109,7 @@ function platformOtpPrisma(
     OtpModule,
     MfaModule,
     SaasBillingModule,
+    RolesModule,
   ],
   controllers: [PlatformController],
   providers: [

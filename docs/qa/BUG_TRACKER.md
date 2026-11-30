@@ -9,8 +9,8 @@ Audit date: 2026-11-30. Status reflects code committed-to-working-tree state at 
 | BUG-03 | P1 | Live smoke scripts | All seven phase smokes failed after verification-first registration because registration no longer issues cookies. | Scripts assumed registration session cookies. | Each script verifies the throwaway user in the local DB, then performs a real `POST /api/v1/auth/login`; no app bypass or fake success. | FIXED | 7/7 smokes, 623 assertions. |
 | BUG-04 | P3 | RdAC / cache | Invitation acceptance rewrote role rows without invalidating cached permissions. | Missing `bumpPermissionVersion()` after role assignment change. | Inject `TenantContextService`; bump org permission version after the transaction. | FIXED | Redis version-key assertion added; suite 5/5. |
 | BUG-05 | P3 | Admin automation UI | Execution notice reported the pre-update execution count. | Success string was interpolated before `run()` executed its callback. | Lazy success callback; typecheck/build verify scoping. | FIXED | `admin build` exit 0; `pnpm check` exit 0. |
-| BUG-06 | P3 | Frontend | `PortalSelect` accepts a `disabled` prop that paused auth panels do not pass; minor unused exports (`AuthRequired`, `LoadingState`, `PageHeading`). | UI cleanup deferred. | Not changed; fail-closed behavior verified independently. | OPEN (P3) | `FRONTEND_TEST_REPORT.md` F-05/F-07. |
-| BUG-07 | P3 | Frontend | No `loading.tsx` / `error.tsx` / `not-found.tsx` route boundary files. | Pre-existing design; inline error/notice states used instead. | Not changed. | OPEN (P3) | `FRONTEND_TEST_REPORT.md` F-05. |
+| BUG-06 | P3 | Frontend | `PortalSelect` accepted an unused `disabled` prop; `AuthRequired` export was unused. | UI cleanup deferred. | Removed unused prop/export; kept and used `LoadingState`/`PageHeading`. | FIXED | `FRONTEND_TEST_REPORT.md` F-07; both frontend builds pass. |
+| BUG-07 | P3 | Frontend | No `loading.tsx` / `error.tsx` / `not-found.tsx` route boundary files. | Pre-existing design; inline error/notice states used instead. | Added all three boundaries for admin dashboard and member PWA `/member`; generic error copy only. | FIXED | `FRONTEND_TEST_REPORT.md` F-05; both frontend builds pass. |
 | BUG-08 | P1 | Browser QA | Authenticated create/edit/delete/filter flows not browser-tested. | Production auth flag is intentionally false; no staging identities supplied. | Documented as blocked; backend flows covered by executed suites/smokes. | BLOCKED | `FRONTEND_TEST_REPORT.md` F-08. |
 | RISK-R1 | High | DB purge | Purge may fail with issued invoices/posted journals (immutability triggers). | Cascade DELETE conflicts with triggers. | Not exercised. | OPEN | `DATABASE_AUDIT_REPORT.md`. |
 | RISK-R2 | High | DB grants | `gym_app` retains DML on global `subscription_plans`. | Broad P0 grant never revoked. | Not changed; owner review required. | OPEN | `DATABASE_AUDIT_REPORT.md`. |
@@ -19,7 +19,7 @@ Audit date: 2026-11-30. Status reflects code committed-to-working-tree state at 
 
 ## Summary
 
-- Fixed: 5 (BUG-01 … BUG-05)
-- Open P3: 2 (BUG-06, BUG-07)
+- Fixed: 7 (BUG-01 … BUG-07)
+- Open P3: 0
 - Blocked: 1 P1 browser-authentication gap (BUG-08)
-- Open database risks: 4 (R1, R2, R6, R8)
+- Open database risks: R1, R2, R6, R8 — being closed in the production-readiness pass

@@ -243,8 +243,33 @@ export class SaasBillingService {
         message: 'Retention window has not elapsed',
       });
     }
-    await this.audit(identity, 'platform.organization.purged', reason, requestId, id);
-    await this.prisma.organization.delete({ where: { id } });
+    /*
+     * AUTHORISED PURGE PATH (DB risk R1). A plain organization.delete() relies
+     * on FK cascades, but the immutability triggers raise on DELETE of an ISSUED
+     * invoice or a POSTED journal entry, so a tenant with real accounting data
+     * can fail mid-cascade and be left partially purged. This is the only path
+     * allowed to suspend those four triggers, and it does so inside a single
+     * SECURITY DEFINER database transaction scoped to one organization: the
+     * function re-checks the retention window, deletes immutable rows in child
+     * -> parent order, re-enables the triggers, and writes the
+     * `platform.organization.purged` audit row (actor, reason, request id and
+     * deleted-row counts) in the same commit. EXECUTE is granted only to the
+     * platform role, and that role is reachable here solely through the MFA +
+     * `platform.organizations.write` guarded controller route. Normal tenant
+     * and business flows cannot call it, and the trigger definitions are never
+     * weakened globally.
+     */
+    const [result] = await this.prisma.$queryRaw<Array<{ result: { purged: boolean } }>>`
+      SELECT "purge_organization_authorized"(
+        ${id}::uuid,
+        ${identity.platformUserId}::uuid,
+        ${reason},
+        ${requestId ?? null}::text
+      ) AS result
+    `;
+    if (!result?.result?.purged) {
+      throw new Error('Authorized organization purge did not complete');
+    }
     return { id, purged: true };
   }
 

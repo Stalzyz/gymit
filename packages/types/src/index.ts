@@ -166,6 +166,9 @@ export interface Organization {
   status: OrganizationStatus;
   timezone: string;
   currency: string;
+  logoUrl?: string | null;
+  stateCode?: string | null;
+  settings?: { settingsJson?: unknown } | null;
 }
 
 export interface Outlet {
@@ -1517,7 +1520,13 @@ export interface MemberSessionIdentity {
 export interface MemberAuthSession {
   user: { id: UUID; name: string; email: string };
   member: { id: UUID; memberCode: string; name: string };
-  organization: { id: UUID; name: string; slug: string; status: OrganizationStatus };
+  organization: {
+    id: UUID;
+    name: string;
+    slug: string;
+    status: OrganizationStatus;
+    theme?: Record<string, string>;
+  };
 }
 
 export interface MemberInvitationView {

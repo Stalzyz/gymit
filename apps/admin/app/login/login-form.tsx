@@ -12,7 +12,6 @@ import {
   otpPath,
   PasswordLoginPaused,
 } from '../../components/auth-shell';
-import { PortalSelect } from '../../components/portal-select';
 
 /** Same-origin BFF: the client never calls the upstream API directly. */
 const staffApi = createApiClient({ baseUrl: '/api/auth' });
@@ -57,12 +56,10 @@ export function StaffLoginForm({
   next,
   passwordLoginEnabled,
   signedOut,
-  memberBaseUrl,
 }: {
   next: string;
   passwordLoginEnabled: boolean;
   signedOut?: '1' | 'all';
-  memberBaseUrl: string;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -182,7 +179,6 @@ export function StaffLoginForm({
       help={help}
       compact
     >
-      <PortalSelect current="ADMIN" memberBaseUrl={memberBaseUrl} />
       {signedOut ? (
         <p
           role="status"

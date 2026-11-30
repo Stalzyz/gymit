@@ -1,6 +1,7 @@
 import type { Member, Outlet, TrainerView } from '@gym-saas/types';
 import { messageOf, serverApi } from '../../../../lib/api';
 import TrainerBuilder from './trainer-builder';
+import InviteTeamForm from './invite-team-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +29,14 @@ export default async function TrainersPage() {
   }
 
   return (
-    <TrainerBuilder
-      initialTrainers={trainers}
-      outlets={outlets}
-      members={members.map(({ id, name, memberCode }) => ({ id, name, memberCode }))}
-      initialError={errors.length ? errors.join(' ') : null}
-    />
+    <>
+      <InviteTeamForm />
+      <TrainerBuilder
+        initialTrainers={trainers}
+        outlets={outlets}
+        members={members.map(({ id, name, memberCode }) => ({ id, name, memberCode }))}
+        initialError={errors.length ? errors.join(' ') : null}
+      />
+    </>
   );
 }

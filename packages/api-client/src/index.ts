@@ -1175,6 +1175,8 @@ export const createApiClient = (options: ApiClientOptions) => {
         data<OrganizationBillingSummary[]>(
           `/api/v1/super-admin/organizations${queryString(query)}`,
         ),
+      createOrganization: (input: { name: string }) =>
+        post<OrganizationBillingSummary>('/api/v1/super-admin/organizations', input),
       auditLogs: (organizationId?: UUID) =>
         data<PlatformAuditLog[]>(
           `/api/v1/super-admin/audit-logs${
@@ -1185,6 +1187,11 @@ export const createApiClient = (options: ApiClientOptions) => {
         data<Organization>(`/api/v1/super-admin/organizations/${id}/suspend`, {
           method: 'PATCH',
           body: JSON.stringify({ reason }),
+        }),
+      updateOrganization: (id: UUID, input: { name?: string; logoUrl?: string; stateCode?: string; timezone?: string; primaryColor?: string; secondaryColor?: string; accentColor?: string; backgroundColor?: string; surfaceColor?: string; textColor?: string }) =>
+        data<Organization>(`/api/v1/super-admin/organizations/${id}/settings`, {
+          method: 'PATCH',
+          body: JSON.stringify(input),
         }),
 
       /** Phase 8 SaaS administration. Every route is guarded by platform permissions + MFA. */

@@ -1,6 +1,7 @@
 import type { Member } from '@gym-saas/types';
 import { EmptyState, ErrorState } from '../../../components/state-views';
 import { messageOf, serverApi } from '../../../lib/api';
+import MemberCreateForm from './member-create-form';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,7 @@ export default async function MembersPage() {
 
   return (
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
+      <MemberCreateForm />
       <div className="flex items-baseline justify-between">
         <h2 className="text-xl font-medium">Members</h2>
         <p className="text-sm text-slate-400">{total} total</p>

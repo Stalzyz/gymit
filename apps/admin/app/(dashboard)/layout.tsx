@@ -1,10 +1,12 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { DashboardNav } from '../../components/dashboard-nav';
 import { SignOutButton, SignOutEverywhereButton } from '../../components/session-actions';
+import { serverApi } from '../../lib/api';
 import { getStaffSession, safeNext } from '../../lib/staff-session';
+import { safeBrandTheme } from '../../lib/branding';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +22,30 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const contextLabel = organization
     ? `${organization.organizationName} · ${organization.slug}`
     : session.user.email;
+  const api = await serverApi();
+  let details: Awaited<ReturnType<typeof api.organizations.get>> | null = null;
+  if (organization) {
+    try {
+      details = await api.organizations.get(organization.organizationId);
+    } catch {
+      // A user without organization-view permission keeps the platform fallback theme.
+    }
+  }
+  const theme = safeBrandTheme(
+    (details?.settings?.settingsJson as { theme?: unknown } | undefined)?.theme,
+  );
+  const themeStyle = {
+    '--brand-primary': theme.primaryColor,
+    '--brand-secondary': theme.secondaryColor,
+    '--brand-accent': theme.accentColor,
+    '--brand-background': theme.backgroundColor,
+    '--brand-surface': theme.surfaceColor,
+    '--brand-panel': theme.surfaceColor,
+    '--brand-text': theme.textColor,
+  } as CSSProperties;
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen" style={themeStyle}>
       <div className="mx-auto grid max-w-[1600px] gap-4 px-3 py-4 min-[480px]:grid-cols-[168px_minmax(0,1fr)] sm:gap-6 sm:px-6 sm:py-6 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)_240px] xl:grid-cols-[248px_minmax(0,1fr)_256px] xl:px-8">
         <aside
           aria-label="Primary navigation"

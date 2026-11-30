@@ -39,6 +39,14 @@ const GROUPS: NavGroup[] = [
       { href: '/super-admin', label: 'Platform admin' },
     ],
   },
+  {
+    label: 'Settings',
+    items: [
+      { href: '/settings', label: 'Organization settings' },
+      { href: '/settings/outlets', label: 'Outlets' },
+      { href: '/fitness/trainers', label: 'Team invitations' },
+    ],
+  },
 ];
 
 function isActive(pathname: string, href: string): boolean {

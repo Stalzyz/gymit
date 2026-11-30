@@ -4,8 +4,21 @@
 
 :root {
   color-scheme: dark;
+  --brand-accent: #22d3a7;
+  --brand-background: #0b1020;
+  --brand-surface: #0b1020;
+  --brand-panel: #141b2e;
+  --brand-text: #f8fafc;
 }
 
 body {
   @apply bg-surface text-slate-100 antialiased;
+  background-color: var(--brand-background);
+  color: var(--brand-text);
 }
+
+.bg-surface { background-color: var(--brand-background) !important; }
+.bg-panel { background-color: var(--brand-panel, var(--brand-surface)) !important; }
+.text-accent { color: var(--brand-accent) !important; }
+.bg-accent { background-color: var(--brand-accent) !important; }
+.border-accent { border-color: var(--brand-accent) !important; }

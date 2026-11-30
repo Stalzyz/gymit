@@ -32,9 +32,11 @@ import { PlatformAuthService } from './platform-auth.service';
 import { PlatformAdminService } from './platform-admin.service';
 import {
   AuditQueryDto,
+  CreatePlatformOrganizationDto,
   EnableMfaDto,
   PlatformLoginDto,
   PlatformReasonDto,
+  UpdatePlatformOrganizationDto,
 } from './platform.dto';
 
 @Controller('super-admin')
@@ -159,6 +161,15 @@ export class PlatformController {
     return this.billing.listOrganizations(query, requirePlatformUser(request), request.requestId);
   }
 
+  @Post('organizations')
+  @RequirePlatformPermissions('platform.organizations.write')
+  createOrganization(
+    @Req() request: Request,
+    @Body() dto: CreatePlatformOrganizationDto,
+  ): Promise<unknown> {
+    return this.admin.createOrganization(dto.name, requirePlatformUser(request), request.requestId);
+  }
+
   @Get('audit-logs')
   @RequirePlatformPermissions('platform.audit.read')
   auditLogs(@Query() query: AuditQueryDto): Promise<unknown[]> {
@@ -178,6 +189,16 @@ export class PlatformController {
       requirePlatformUser(request),
       request.requestId,
     );
+  }
+
+  @Patch('organizations/:id/settings')
+  @RequirePlatformPermissions('platform.organizations.write')
+  updateOrganization(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() dto: UpdatePlatformOrganizationDto,
+  ): Promise<unknown> {
+    return this.admin.updateOrganization(id, dto, requirePlatformUser(request), request.requestId);
   }
 }
 

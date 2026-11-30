@@ -81,12 +81,19 @@ export interface ResolvedMember {
   memberCode: string;
   name: string;
   email: string;
+  organizationTheme: Record<string, string>;
 }
 
 export interface MemberAuthResult {
   user: { id: string; name: string; email: string };
   member: { id: string; memberCode: string; name: string };
-  organization: { id: string; name: string; slug: string; status: string };
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    theme: Record<string, string>;
+  };
   tokens: MemberIssuedTokens;
 }
 
@@ -453,6 +460,7 @@ export class MemberAuthService {
         name: resolved.organizationName,
         slug: resolved.organizationSlug,
         status: resolved.organizationStatus,
+        theme: resolved.organizationTheme,
       },
     };
   }
@@ -737,6 +745,16 @@ export class MemberAuthService {
             where: { id: userId, status: 'ACTIVE' },
             select: { email: true },
           });
+          const settings = await tx.organizationSettings.findUnique({
+            where: { organizationId: organization.organizationId },
+            select: { settingsJson: true },
+          });
+          const settingsJson =
+            settings?.settingsJson &&
+            typeof settings.settingsJson === 'object' &&
+            !Array.isArray(settings.settingsJson)
+              ? (settings.settingsJson as { theme?: unknown })
+              : {};
           return {
             userId,
             memberId: member.id,
@@ -747,6 +765,12 @@ export class MemberAuthService {
             memberCode: member.memberCode,
             name: member.name,
             email: member.email ?? user?.email ?? '',
+            organizationTheme:
+              settingsJson.theme &&
+              typeof settingsJson.theme === 'object' &&
+              !Array.isArray(settingsJson.theme)
+                ? (settingsJson.theme as Record<string, string>)
+                : {},
           } satisfies ResolvedMember;
         },
       );
@@ -771,6 +795,7 @@ const sessionResult = (
     name: resolved.organizationName,
     slug: resolved.organizationSlug,
     status: resolved.organizationStatus,
+    theme: resolved.organizationTheme,
   },
   tokens,
 });

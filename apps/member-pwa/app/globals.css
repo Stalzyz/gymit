@@ -4,11 +4,23 @@
 
 :root {
   color-scheme: dark;
+  --brand-accent: #34d399;
+  --brand-background: #080d18;
+  --brand-surface: #121a2b;
+  --brand-text: #f8fafc;
 }
 
 body {
   @apply bg-surface text-slate-100 antialiased;
+  background-color: var(--brand-background);
+  color: var(--brand-text);
 }
+
+.bg-surface { background-color: var(--brand-background) !important; }
+.bg-panel { background-color: var(--brand-surface) !important; }
+.text-accent { color: var(--brand-accent) !important; }
+.bg-accent { background-color: var(--brand-accent) !important; }
+.border-accent { border-color: var(--brand-accent) !important; }
 
 @layer components {
   .input {

@@ -38,9 +38,9 @@ Audit date: 2026-11-30. Evidence: static source inspection plus real browser nav
 | F-02 | Info | Protected staff routes redirect signed-out users with a safe `next` parameter. | PASS |
 | F-03 | Info | Public preview is sessionless, read-only and shows placeholder metrics (`—`) with explicit "no tenant data" copy. | PASS |
 | F-04 | Info | Portal chooser is navigation-only; the server resolves role/org after authentication. | PASS |
-| F-05 | P3 | No `loading.tsx` / `error.tsx` / `not-found.tsx` files exist in either app; server pages use inline `ErrorState` and client managers use banners. | OPEN |
-| F-06 | P3 | Automation execution notice used stale pre-update state (`executions.length`). | FIXED — now uses `result.items.length`. |
-| F-07 | P3 | Unused shared exports: `AuthRequired`, `LoadingState`, `PageHeading`. | OPEN |
+| F-05 | P3 | No `loading.tsx` / `error.tsx` / `not-found.tsx` files exist in either app; server pages use inline `ErrorState` and client managers use banners. | FIXED — added all three boundaries for the admin dashboard group and the member PWA `/member` area; both builds pass. |
+| F-06 | P3 | Automation execution notice used stale pre-update state (`executions.length`). | FIXED — lazily evaluated success callback reports the freshly loaded count. |
+| F-07 | P3 | Unused shared exports: `AuthRequired`, `LoadingState`, `PageHeading`; unused `PortalSelect.disabled` prop. | FIXED — `AuthRequired` and the unused prop removed; `LoadingState`/`PageHeading` now used by the new boundaries. |
 | F-08 | P1 | Authenticated create/edit/delete/filter flows could not be browser-tested because interactive sign-in is intentionally paused and no staging role fixtures were supplied. | BLOCKED |
 
 ## Module status from browser evidence

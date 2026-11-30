@@ -18,7 +18,7 @@ export async function getStaffSession(): Promise<AuthSession | null> {
 export function safeNext(value: string | string[] | undefined): string {
   const raw = Array.isArray(value) ? value[0] : value;
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
-    return '/';
+    return '/members';
   }
   return raw;
 }

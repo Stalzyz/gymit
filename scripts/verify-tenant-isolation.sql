@@ -427,6 +427,17 @@ BEGIN
      OR NOT has_table_privilege('gym_platform', 'public.platform_webhook_events', 'INSERT') THEN
     RAISE EXCEPTION 'Phase 8 billing role grants are incorrect';
   END IF;
+
+  -- The global plan catalogue is platform-owned: the tenant runtime can read it
+  -- but must never insert, update or delete plans. Platform administration uses
+  -- the separate gym_platform role, which retains DML.
+  IF NOT has_table_privilege('gym_app', 'public.subscription_plans', 'SELECT')
+     OR has_table_privilege('gym_app', 'public.subscription_plans', 'INSERT')
+     OR has_table_privilege('gym_app', 'public.subscription_plans', 'UPDATE')
+     OR has_table_privilege('gym_app', 'public.subscription_plans', 'DELETE')
+     OR NOT has_table_privilege('gym_platform', 'public.subscription_plans', 'INSERT') THEN
+    RAISE EXCEPTION 'Global subscription plans must be SELECT-only for gym_app and writable by gym_platform';
+  END IF;
 END $$;
 
 BEGIN;

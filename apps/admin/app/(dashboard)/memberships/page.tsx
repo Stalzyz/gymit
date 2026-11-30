@@ -1,4 +1,5 @@
 import type { Membership } from '@gym-saas/types';
+import { EmptyState, ErrorState } from '../../../components/state-views';
 import { messageOf, serverApi } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -23,7 +24,7 @@ export default async function MembershipsPage() {
         <h2 className="text-xl font-medium">Memberships</h2>
         <p className="text-sm text-slate-400">{total} total</p>
       </div>
-      {error ? <p className="mt-4 text-sm text-rose-400">{error}</p> : null}
+      {error ? <ErrorState message={error} /> : null}
       <table className="mt-5 w-full text-left text-sm">
         <thead className="text-slate-400">
           <tr>
@@ -47,7 +48,9 @@ export default async function MembershipsPage() {
         </tbody>
       </table>
       {!error && memberships.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">No memberships recorded yet.</p>
+        <div className="mt-4">
+          <EmptyState message="No memberships recorded yet. Assign a plan to a member to see it here." />
+        </div>
       ) : null}
     </section>
   );

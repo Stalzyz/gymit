@@ -1,4 +1,5 @@
 import type { AttendanceRecord } from '@gym-saas/types';
+import { EmptyState, ErrorState } from '../../../../components/state-views';
 import { messageOf, serverApi } from '../../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export default async function InsideNowPage() {
   return (
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
       <h2 className="text-xl font-medium">Inside now</h2>
-      {error ? <p className="mt-4 text-sm text-rose-400">{error}</p> : null}
+      {error ? <ErrorState message={error} /> : null}
       <p className="mt-2 text-sm text-slate-400">{records.length} open check-in(s)</p>
       <ul className="mt-5 space-y-2 text-sm">
         {records.map((record) => (
@@ -28,7 +29,9 @@ export default async function InsideNowPage() {
         ))}
       </ul>
       {!error && records.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">Nobody is currently checked in.</p>
+        <div className="mt-4">
+          <EmptyState message="Nobody is currently checked in." />
+        </div>
       ) : null}
     </section>
   );

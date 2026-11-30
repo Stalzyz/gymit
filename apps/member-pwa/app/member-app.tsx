@@ -1,5 +1,7 @@
 'use client';
 
+import Image from 'next/image';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type {
@@ -230,6 +232,9 @@ function Overview({
   const [member, setMember] = useState<MemberPortalProfile | null>(null);
   const [membership, setMembership] = useState<Membership | null>(null);
   const [qr, setQr] = useState<MemberQrToken | null>(null);
+  const [qrImage, setQrImage] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [showQrToken, setShowQrToken] = useState(false);
   const [checkout, setCheckout] = useState<MemberRenewalCheckout | null>(null);
   const [profile, setProfile] = useState({ phone: '', emergencyContactName: '', emergencyContactPhone: '' });
 
@@ -255,12 +260,45 @@ function Overview({
     };
   }, [onError]);
 
+  // The QR is generated locally from the API token; no token is sent to a
+  // third-party image service and no check-in secret is cached offline.
+  useEffect(() => {
+    if (!qr) return;
+    const tick = () => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((new Date(qr.expiresAt).getTime() - Date.now()) / 1000),
+      );
+      setSecondsLeft(remaining);
+      if (remaining === 0) {
+        setQr(null);
+        setQrImage(null);
+        setShowQrToken(false);
+        onError('Your check-in QR expired. Generate a new one.');
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [qr, onError]);
+
   const issueQr = async () => {
     try {
       const token = await api.member.qr();
-      setQr(token);
       setErrorIfExpired(token);
+      const { toDataURL } = await import('qrcode');
+      const dataUrl = await toDataURL(token.token, {
+        errorCorrectionLevel: 'M',
+        margin: 1,
+        width: 224,
+        color: { dark: '#080d18ff', light: '#ffffffff' },
+      });
+      setQr(token);
+      setQrImage(dataUrl);
+      setShowQrToken(false);
     } catch (cause) {
+      setQr(null);
+      setQrImage(null);
       onError(messageOf(cause));
     }
   };
@@ -325,10 +363,41 @@ function Overview({
 
       {qr ? (
         <Panel title="Check-in QR">
-          <div className="space-y-2 break-all rounded-xl bg-slate-950 p-4 font-mono text-xs text-emerald-300">
-            {qr.token}
-          </div>
-          <p className="mt-2 text-xs text-slate-400">Expires {shortDate(qr.expiresAt)}</p>
+          {qrImage ? (
+            <div className="flex flex-col items-center gap-3">
+              <div className="rounded-xl bg-white p-2">
+                <Image
+                  src={qrImage}
+                  alt="Scannable check-in QR code"
+                  width={224}
+                  height={224}
+                  unoptimized
+                />
+              </div>
+              <p role="timer" aria-label="QR code expiry countdown" className="text-xs text-slate-300">
+                Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button className="button-ghost text-xs" type="button" onClick={() => void issueQr()}>
+                  Refresh QR
+                </button>
+                <button
+                  className="text-xs text-slate-400 underline hover:text-accent"
+                  type="button"
+                  onClick={() => setShowQrToken((value) => !value)}
+                >
+                  {showQrToken ? 'Hide token text' : 'Show token text'}
+                </button>
+              </div>
+              {showQrToken ? (
+                <p className="break-all rounded-xl bg-slate-950 p-3 font-mono text-[11px] text-emerald-300">
+                  {qr.token}
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">Preparing QR code…</p>
+          )}
         </Panel>
       ) : null}
 
@@ -618,15 +687,21 @@ function ReferralsPanel({ onError }: { onError: (message: string) => void }) {
         </form>
       </Panel>
       <Panel title="Your referrals">
+        <p className="mb-3 text-xs text-slate-500">
+          Referral codes track who invited a friend. Your gym still has to issue a portal invitation.
+        </p>
         <List
           rows={rows}
           empty="No referrals yet."
           render={(row) => (
             <div key={row.id} className="space-y-1 text-sm">
               <Row label={`${row.status} · ${row.invitedEmail ?? 'open link'}`} value={shortDate(row.createdAt)} />
-              <p className="break-all font-mono text-xs text-emerald-300">
-                {typeof window === 'undefined' ? row.code : `${window.location.origin}/join?code=${row.code}`}
-              </p>
+              <Link
+                href={`/join?code=${encodeURIComponent(row.code)}`}
+                className="block break-all font-mono text-xs text-emerald-300 hover:underline"
+              >
+                {row.code}
+              </Link>
             </div>
           )}
         />
@@ -758,5 +833,13 @@ function List<T>({
 }
 
 function ErrorNote({ message }: { message: string }) {
-  return <p className="rounded-xl border border-rose-900 bg-rose-950/60 p-3 text-sm text-rose-200">{message}</p>;
+  return (
+    <p
+      role="alert"
+      aria-live="polite"
+      className="rounded-xl border border-rose-900 bg-rose-950/60 p-3 text-sm text-rose-200"
+    >
+      {message}
+    </p>
+  );
 }

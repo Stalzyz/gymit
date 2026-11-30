@@ -1,4 +1,5 @@
 import type { MembershipPlan } from '@gym-saas/types';
+import { EmptyState, ErrorState } from '../../../components/state-views';
 import { messageOf, serverApi } from '../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export default async function MembershipPlansPage() {
   return (
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
       <h2 className="text-xl font-medium">Membership plans</h2>
-      {error ? <p className="mt-4 text-sm text-rose-400">{error}</p> : null}
+      {error ? <ErrorState message={error} /> : null}
       <div className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {plans.map((plan) => (
           <article key={plan.id} className="rounded-xl border border-white/10 p-4">
@@ -31,7 +32,9 @@ export default async function MembershipPlansPage() {
         ))}
       </div>
       {!error && plans.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">No plans configured yet.</p>
+        <div className="mt-4">
+          <EmptyState message="No plans configured yet. Create a plan to enable memberships." />
+        </div>
       ) : null}
     </section>
   );

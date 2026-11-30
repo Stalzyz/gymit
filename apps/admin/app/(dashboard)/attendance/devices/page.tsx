@@ -1,4 +1,5 @@
 import type { AttendanceDevice } from '@gym-saas/types';
+import { EmptyState, ErrorState } from '../../../../components/state-views';
 import { messageOf, serverApi } from '../../../../lib/api';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export default async function DevicesPage() {
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
       <h2 className="text-xl font-medium">Attendance devices</h2>
       <p className="mt-2 text-sm text-slate-400">Only the mock provider is enabled until a vendor is contracted.</p>
-      {error ? <p className="mt-4 text-sm text-rose-400">{error}</p> : null}
+      {error ? <ErrorState message={error} /> : null}
       <table className="mt-5 w-full text-left text-sm">
         <thead className="text-slate-400">
           <tr>
@@ -40,7 +41,9 @@ export default async function DevicesPage() {
         </tbody>
       </table>
       {!error && devices.length === 0 ? (
-        <p className="mt-4 text-sm text-slate-400">No devices registered yet.</p>
+        <div className="mt-4">
+          <EmptyState message="No devices registered yet." />
+        </div>
       ) : null}
     </section>
   );

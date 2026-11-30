@@ -9,6 +9,12 @@ production rollout targeting `gymit.grekam.in` and `member.gymit.grekam.in`.
 
 Nothing here reopens a completed phase. Each item needs its own evidence if it becomes a gate.
 
+UI pass landed on 2026-11-30: P1-1 is complete; P1-5 has the invitation states (password-reset
+flow remains open); P1-7 has the degraded-health banner (429 retry guidance remains open). The
+same pass added grouped/active staff navigation, shared empty/error states, a locally generated
+member QR with expiry controls, and the honest `/join` referral-information route. Deployment-time
+gates are unchanged.
+
 ## P0 — complete before public rollout
 
 | ID | Suggestion | Why | Acceptance | Effort |
@@ -58,7 +64,7 @@ Nothing here reopens a completed phase. Each item needs its own evidence if it b
 ## Suggested next sprint
 
 1. Close P0-1 through P0-4 in the rollout change ticket.
-2. Land P1-1, P1-3 and P1-7 so operators can understand session, subscription and degraded states.
+2. Finish the remaining parts of P1-3, P1-5 and P1-7: subscription state, password reset and 429 guidance.
 3. Land P1-4 before enabling any real document uploads.
 4. Add P2-1 and P2-4 to remove build noise and monitor the two public hostnames.
 

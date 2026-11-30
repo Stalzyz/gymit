@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f apps/api/Dockerfile .
-FROM node:22-bookworm-slim AS builder
+FROM node:26-bookworm-slim AS builder
 
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -29,7 +29,7 @@ RUN pnpm build:packages \
  && pnpm --filter @gym-saas/api prisma:generate \
  && pnpm --filter @gym-saas/api build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:26-bookworm-slim AS runner
 
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \

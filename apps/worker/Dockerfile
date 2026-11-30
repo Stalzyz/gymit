@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build from the repository root: docker build -f apps/worker/Dockerfile .
-FROM node:22-bookworm-slim AS builder
+FROM node:26-bookworm-slim AS builder
 
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \
@@ -23,7 +23,7 @@ RUN pnpm install --frozen-lockfile \
  && pnpm build:packages \
  && pnpm --filter @gym-saas/worker build
 
-FROM node:22-bookworm-slim AS runner
+FROM node:26-bookworm-slim AS runner
 
 ENV PNPM_HOME=/pnpm \
     PATH=/pnpm:$PATH \

@@ -4,26 +4,43 @@ import type { ReactNode } from 'react';
 const PREVIEW_GROUPS = [
   {
     label: 'Membership',
-    items: ['Members', 'Plans', 'Memberships'],
+    items: [
+      { label: 'Members', href: '/preview#members' },
+      { label: 'Plans', href: '/preview#plans' },
+      { label: 'Memberships', href: '/preview#memberships' },
+    ],
   },
   {
     label: 'Operations',
-    items: ['Attendance', 'Inside now', 'Devices'],
+    items: [
+      { label: 'Attendance', href: '/preview#attendance' },
+      { label: 'Inside now', href: '/preview#inside-now' },
+      { label: 'Devices', href: '/preview#devices' },
+    ],
   },
   {
     label: 'Fitness',
-    items: ['Trainers', 'Classes', 'Workout plans', 'Diet plans'],
+    items: [
+      { label: 'Trainers', href: '/preview#trainers' },
+      { label: 'Classes', href: '/preview#classes' },
+      { label: 'Workout plans', href: '/preview#workout-plans' },
+      { label: 'Diet plans', href: '/preview#diet-plans' },
+    ],
   },
   {
     label: 'System',
-    items: ['Automation', 'Platform admin'],
+    items: [
+      { label: 'Automation', href: '/preview#automation' },
+      { label: 'Platform admin', href: '/super-admin/login' },
+    ],
   },
 ];
 
 /**
  * Read-only UI preview. It deliberately lives outside the authenticated
  * dashboard route group: no session is created, no protected API is called and
- * no tenant data is rendered.
+ * no tenant data is rendered. Sidebar links stay inside the preview except
+ * the explicitly labelled platform sign-in path.
  */
 export default function PreviewLayout({ children }: { children: ReactNode }) {
   return (
@@ -45,12 +62,17 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
                 </p>
                 <ul className="mt-2 space-y-1">
                   {group.items.map((item) => (
-                    <li
-                      key={item}
-                      className="flex min-h-11 items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-sm text-slate-500"
-                    >
-                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-700" />
-                      {item}
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        className="flex min-h-11 items-center gap-2.5 rounded-xl border border-transparent px-3 py-2 text-sm text-slate-300 transition hover:border-white/10 hover:bg-white/5 hover:text-accent"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-600"
+                        />
+                        {item.label}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -84,7 +106,7 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
             className="mb-6 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
           >
             This is a UI-only preview. Nothing here is authenticated, and no gym records are loaded.
-            Password sign-in stays paused until production readiness is signed off.
+            Sidebar items jump to preview sections; protected pages still require a real session.
           </div>
           {children}
         </main>

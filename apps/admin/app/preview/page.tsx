@@ -7,27 +7,18 @@ const METRICS = [
   { label: 'Monthly revenue', value: '—', hint: 'Loaded after sign-in' },
 ];
 
-const PANELS = [
-  {
-    title: 'Members',
-    description: 'Search, profile, medical notes and membership history.',
-    empty: 'No member records are loaded in preview.',
-  },
-  {
-    title: 'Attendance',
-    description: 'Check-ins, devices and who is currently inside.',
-    empty: 'No attendance records are loaded in preview.',
-  },
-  {
-    title: 'Fitness',
-    description: 'Trainers, classes, workout plans and diet plans.',
-    empty: 'No fitness records are loaded in preview.',
-  },
-  {
-    title: 'Automation',
-    description: 'Workflows, schedules and execution history.',
-    empty: 'No automation records are loaded in preview.',
-  },
+const SECTIONS = [
+  { id: 'members', title: 'Members', description: 'Search, profile, medical notes and membership history.' },
+  { id: 'plans', title: 'Plans', description: 'Membership plans and immutable price versions.' },
+  { id: 'memberships', title: 'Memberships', description: 'Activate, renew, freeze and cancel member plans.' },
+  { id: 'attendance', title: 'Attendance', description: 'Check-ins, check-outs and daily attendance reports.' },
+  { id: 'inside-now', title: 'Inside now', description: 'Who is currently checked in, scoped by outlet.' },
+  { id: 'devices', title: 'Devices', description: 'Attendance device adapters and test events.' },
+  { id: 'trainers', title: 'Trainers', description: 'Trainer profiles, availability and assignments.' },
+  { id: 'classes', title: 'Classes', description: 'Class schedules, bookings and waitlists.' },
+  { id: 'workout-plans', title: 'Workout plans', description: 'Exercise libraries and assigned workout plans.' },
+  { id: 'diet-plans', title: 'Diet plans', description: 'Meal plans and member assignments.' },
+  { id: 'automation', title: 'Automation', description: 'Workflows, schedules and execution history.' },
 ];
 
 const AFTER_SIGN_IN = [
@@ -53,19 +44,23 @@ export default function PreviewPage() {
       </section>
 
       <section aria-label="Preview sections" className="grid gap-4 lg:grid-cols-2">
-        {PANELS.map((panel) => (
-          <article key={panel.title} className="rounded-2xl border border-white/10 bg-panel p-5">
+        {SECTIONS.map((section) => (
+          <article
+            key={section.id}
+            id={section.id}
+            className="scroll-mt-6 rounded-2xl border border-white/10 bg-panel p-5"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-medium">{panel.title}</h2>
-                <p className="mt-1 text-sm text-slate-400">{panel.description}</p>
+                <h2 className="text-lg font-medium">{section.title}</h2>
+                <p className="mt-1 text-sm text-slate-400">{section.description}</p>
               </div>
               <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] uppercase tracking-wider text-slate-500">
                 Preview
               </span>
             </div>
             <div className="mt-5 rounded-xl border border-dashed border-white/10 bg-surface/40 px-4 py-8 text-center">
-              <p className="text-sm text-slate-500">{panel.empty}</p>
+              <p className="text-sm text-slate-500">No {section.title.toLowerCase()} records are loaded in preview.</p>
               <p className="mt-1 text-xs text-slate-600">Sign in to load real, organization-scoped data.</p>
             </div>
           </article>

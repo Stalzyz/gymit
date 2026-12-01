@@ -1,6 +1,5 @@
 'use client';
 
-import type { PlatformIdentity } from '@gym-saas/types';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import {
@@ -10,50 +9,38 @@ import {
   otpPath,
   PasswordLoginPaused,
 } from '../../../components/auth-shell';
-import { PortalSelect } from '../../../components/portal-select';
 
-type EnvelopeRecord = Record<string, unknown>;
+interface PlatformIdentity {
+  platformUserId: string;
+  email: string;
+  role: string;
+}
 
-const asRecord = (value: unknown): EnvelopeRecord | null =>
+const asRecord = (value: unknown): Record<string, unknown> | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as EnvelopeRecord)
+    ? (value as Record<string, unknown>)
     : null;
 
 const readIdentity = (value: unknown): PlatformIdentity | null => {
   const identity = asRecord(value);
   if (!identity) return null;
-  const { platformUserId, email, role, mfaEnabled } = identity;
+  const { platformUserId, email, role } = identity;
   if (
     typeof platformUserId !== 'string' ||
     typeof email !== 'string' ||
-    (role !== 'SUPER_ADMIN' && role !== 'SUPPORT') ||
-    mfaEnabled !== undefined && typeof mfaEnabled !== 'boolean'
+    typeof role !== 'string'
   ) {
     return null;
   }
-  return { platformUserId, email, role, mfaEnabled: mfaEnabled === true };
+  return { platformUserId, email, role };
 };
-
-const isSecondFactorError = (code: string, message: string): boolean =>
-  code === 'SECOND_FACTOR_REQUIRED' ||
-  code === 'MFA_REQUIRED' ||
-  /second factor|mfa|authenticator|recovery code/i.test(`${code} ${message}`);
 
 const friendlyError = (code: string, message: string): string => {
   if (code === 'PASSWORD_LOGIN_DISABLED') {
-    return 'Password sign-in is paused until production is ready. No password was accepted.';
-  }
-  if (isSecondFactorError(code, message)) {
-    return 'This platform account uses two-step verification. Enter a current code below.';
-  }
-  if (code === 'VALIDATION_ERROR' && /property code|isLength/i.test(message)) {
-    return 'Enter the current 6–8 digit authenticator code, or switch to a recovery code.';
-  }
-  if (code === 'VALIDATION_ERROR' && /property email|isEmail/i.test(message)) {
-    return 'Enter a valid platform email address, for example admin@gymit.com.';
+    return 'Platform password sign-in is paused in this environment.';
   }
   if (/invalid platform credentials/i.test(message)) {
-    return 'Platform email or password was not recognised. Check both and try again.';
+    return 'Email or password was not recognised. Check both and try again.';
   }
   return `${code}: ${message}`;
 };
@@ -67,21 +54,14 @@ const primaryButton =
 export default function SuperAdminLoginForm({
   passwordLoginEnabled,
   signedOut = false,
-  memberBaseUrl,
 }: {
   passwordLoginEnabled: boolean;
   signedOut?: boolean;
-  memberBaseUrl: string;
+  memberBaseUrl?: string;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [useRecovery, setUseRecovery] = useState(false);
-  const [identity, setIdentity] = useState<PlatformIdentity | null>(null);
-  const [mfaRequired, setMfaRequired] = useState(false);
-  const [secondFactorNeeded, setSecondFactorNeeded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -89,8 +69,6 @@ export default function SuperAdminLoginForm({
     event.preventDefault();
     setSubmitting(true);
     setError(null);
-    setIdentity(null);
-    setMfaRequired(false);
 
     try {
       const response = await fetch('/api/platform/super-admin/login', {
@@ -101,8 +79,6 @@ export default function SuperAdminLoginForm({
         body: JSON.stringify({
           email: email.trim(),
           password,
-          ...(code.trim() ? { code: code.trim() } : {}),
-          ...(recoveryCode.trim() ? { recoveryCode: recoveryCode.trim() } : {}),
         }),
       });
       const payload: unknown = await response.json().catch(() => null);
@@ -116,7 +92,6 @@ export default function SuperAdminLoginForm({
             ? failure.message
             : `Platform sign-in failed (${response.status})`;
         setError(friendlyError(failureCode, failureMessage));
-        if (isSecondFactorError(failureCode, failureMessage)) setSecondFactorNeeded(true);
         return;
       }
 
@@ -126,9 +101,7 @@ export default function SuperAdminLoginForm({
         setError('RESPONSE_INVALID: Platform sign-in returned no usable identity');
         return;
       }
-      setIdentity(nextIdentity);
-      setMfaRequired(data?.mfaRequired === true);
-      setSecondFactorNeeded(false);
+      window.location.assign('/super-admin');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to reach the platform API');
     } finally {
@@ -143,8 +116,7 @@ export default function SuperAdminLoginForm({
         passwordLoginEnabled
           ? [
               'Use this only for platform operations: organizations, billing and audit.',
-              'Sign in with a platform password or a one-time email code.',
-              'Two-step verification is required before other platform routes can be used.',
+              'Sign in with your platform email and password or a one-time email code.',
               LINKED_WHATSAPP_COPY,
             ]
           : [
@@ -171,13 +143,12 @@ export default function SuperAdminLoginForm({
       title="Super Admin sign-in"
       description={
         passwordLoginEnabled
-          ? 'One clear entry point for platform operations. Sign in with your password or request a one-time email code; the server sets a secure session cookie.'
+          ? 'Sign in with your platform email and password; the server sets a secure session cookie.'
           : 'Platform access is paused by the server. Use an existing session or return to the staff workspace.'
       }
       help={help}
       compact
     >
-      <PortalSelect current="SUPER_ADMIN" memberBaseUrl={memberBaseUrl} />
       {signedOut ? (
         <p
           role="status"
@@ -199,7 +170,7 @@ export default function SuperAdminLoginForm({
                   autoFocus
                   autoComplete="username"
                   inputMode="email"
-                  placeholder="operator@example.invalid"
+                  placeholder="Admin@grekam.in"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                 />
@@ -229,47 +200,6 @@ export default function SuperAdminLoginForm({
               </label>
             </div>
 
-            {secondFactorNeeded ? (
-              <fieldset className="mt-5 rounded-xl border border-amber-400/60 bg-amber-400/5 p-4">
-                <legend className="sr-only">Verification code</legend>
-                <div className="mt-1">
-                  {useRecovery ? (
-                    <label className="block text-sm text-slate-300">
-                      Recovery code
-                      <input
-                        className={fieldClass}
-                        type="text"
-                        autoComplete="off"
-                        placeholder="One-time recovery code"
-                        value={recoveryCode}
-                        onChange={(event) => setRecoveryCode(event.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <label className="block text-sm text-slate-300">
-                      Authenticator code
-                      <input
-                        className={fieldClass}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        placeholder="6–8 digits"
-                        value={code}
-                        onChange={(event) => setCode(event.target.value)}
-                      />
-                    </label>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="mt-3 text-xs font-medium text-accent hover:underline"
-                  onClick={() => setUseRecovery((value) => !value)}
-                >
-                  {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
-                </button>
-              </fieldset>
-            ) : null}
-
             <p aria-live="polite" className="mt-5 min-h-5 text-sm text-rose-300">
               {error}
             </p>
@@ -298,47 +228,6 @@ export default function SuperAdminLoginForm({
             </div>
             <p className="mt-4 text-xs leading-5 text-slate-500">{LINKED_WHATSAPP_COPY}</p>
           </details>
-
-          {identity ? (
-            <section className="mt-6 rounded-2xl border border-accent/40 bg-panel p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-medium">Signed in</h2>
-                <span className="rounded-full border border-accent/40 px-3 py-1 text-xs text-accent">
-                  {identity.role}
-                </span>
-              </div>
-              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-slate-500">Email</dt>
-                  <dd className="text-slate-200">{identity.email}</dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Platform user</dt>
-                  <dd className="break-all text-slate-200">{identity.platformUserId}</dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Two-step verification</dt>
-                  <dd className="text-slate-200">{identity.mfaEnabled ? 'Enabled' : 'Not enabled'}</dd>
-                </div>
-              </dl>
-              <div className="mt-5 flex flex-wrap gap-3">
-                <Link href="/super-admin" className={primaryButton}>
-                  Open platform dashboard
-                </Link>
-                <Link
-                  href="/super-admin/mfa"
-                  className="rounded-full border border-white/20 px-6 py-3 text-sm hover:border-accent hover:text-accent"
-                >
-                  {identity.mfaEnabled ? 'MFA settings' : 'Set up MFA'}
-                </Link>
-              </div>
-              {mfaRequired ? (
-                <p className="mt-4 rounded-lg bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
-                  MFA is required for the other platform routes. Complete setup before continuing.
-                </p>
-              ) : null}
-            </section>
-          ) : null}
         </>
       ) : (
         <PasswordLoginPaused

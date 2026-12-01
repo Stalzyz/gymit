@@ -40,21 +40,6 @@ export class PlatformGuard implements CanActivate {
     if (!identity) throw new UnauthorizedException('Platform session expired or revoked');
     request.platformAuth = identity;
 
-    const mfaExempt = this.reflector.getAllAndOverride<boolean>(PLATFORM_MFA_EXEMPT_KEY, targets);
-    if (identity.role === 'SUPER_ADMIN' && !identity.mfaEnabled && !mfaExempt) {
-      await this.audit.write({
-        actorType: 'PLATFORM',
-        actorId: identity.platformUserId,
-        action: 'platform.access.denied',
-        reason: 'Super Admin MFA is required',
-        ...(request.requestId !== undefined ? { requestId: request.requestId } : {}),
-      });
-      throw new ForbiddenException({
-        code: 'MFA_REQUIRED',
-        message: 'Super Admin MFA must be enabled before accessing this route',
-      });
-    }
-
     const missing = required.find((permission) => !identity.permissions.has(permission));
     if (missing) {
       await this.audit.write({

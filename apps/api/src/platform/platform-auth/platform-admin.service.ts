@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PlatformPrismaService } from '../database/platform-prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -6,6 +6,8 @@ import type { PlatformIdentity } from '../access-control/request.types';
 import type { UpdatePlatformOrganizationDto } from './platform.dto';
 import { slugify } from '../auth/auth.tokens';
 import { RolesService } from '../../modules/roles/roles.service';
+import { PasswordService } from '../auth/password.service';
+import { normalizeEmail } from '../auth/auth.tokens';
 
 @Injectable()
 export class PlatformAdminService {
@@ -13,14 +15,34 @@ export class PlatformAdminService {
     private readonly platformPrisma: PlatformPrismaService,
     private readonly audit: AuditService,
     private readonly roles: RolesService,
+    private readonly passwords: PasswordService,
   ) {}
 
-  async createOrganization(name: string, identity: PlatformIdentity, requestId?: string): Promise<unknown> {
+  async createOrganization(
+    input: { name: string; ownerName: string; ownerEmail: string; ownerPassword: string },
+    identity: PlatformIdentity,
+    requestId?: string,
+  ): Promise<unknown> {
     const id = randomUUID();
-    const slug = `${slugify(name)}-${randomBytes(4).toString('hex')}`;
+    const slug = `${slugify(input.name)}-${randomBytes(4).toString('hex')}`;
+    const ownerEmail = normalizeEmail(input.ownerEmail);
+    const passwordHash = await this.passwords.hash(input.ownerPassword);
     const organization = await this.platformPrisma.$transaction(async (tx) => {
+      const existingOwner = await tx.user.findUnique({ where: { email: ownerEmail }, select: { id: true } });
+      if (existingOwner) throw new ConflictException('That owner email is already registered');
+      const ownerId = randomUUID();
+      await tx.user.create({
+        data: {
+          id: ownerId,
+          name: input.ownerName,
+          email: ownerEmail,
+          passwordHash,
+          status: 'ACTIVE',
+          emailVerifiedAt: new Date(),
+        },
+      });
       const created = await tx.organization.create({
-        data: { id, name, slug, status: 'TRIAL' },
+        data: { id, name: input.name, slug, status: 'TRIAL' },
       });
       await tx.organizationSettings.create({
         data: { organizationId: id, settingsJson: {} },
@@ -28,8 +50,16 @@ export class PlatformAdminService {
       await tx.outlet.create({
         data: { id: randomUUID(), organizationId: id, name: 'Main', code: 'MAIN', status: 'ACTIVE' },
       });
-      await this.roles.seedSystemRoles(tx as never, id);
-      return created;
+      const roleIds = await this.roles.seedSystemRoles(tx as never, id);
+      const ownerRoleId = roleIds.GYM_OWNER;
+      if (!ownerRoleId) throw new Error('Owner role was not seeded');
+      const membership = await tx.organizationUser.create({
+        data: { id: randomUUID(), organizationId: id, userId: ownerId, status: 'ACTIVE', title: 'Owner' },
+      });
+      await tx.organizationUserRole.create({
+        data: { organizationId: id, organizationUserId: membership.id, roleId: ownerRoleId },
+      });
+      return { ...created, ownerEmail };
     });
     await this.audit.write({
       organizationId: id,

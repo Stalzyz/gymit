@@ -1203,7 +1203,7 @@ export const createApiClient = (options: ApiClientOptions) => {
         data<OrganizationBillingSummary[]>(
           `/api/v1/super-admin/organizations${queryString(query)}`,
         ),
-      createOrganization: (input: { name: string }) =>
+      createOrganization: (input: { name: string; ownerName: string; ownerEmail: string; ownerPassword: string }) =>
         post<OrganizationBillingSummary>('/api/v1/super-admin/organizations', input),
       auditLogs: (organizationId?: UUID) =>
         data<PlatformAuditLog[]>(

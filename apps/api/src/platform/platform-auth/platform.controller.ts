@@ -167,7 +167,7 @@ export class PlatformController {
     @Req() request: Request,
     @Body() dto: CreatePlatformOrganizationDto,
   ): Promise<unknown> {
-    return this.admin.createOrganization(dto.name, requirePlatformUser(request), request.requestId);
+    return this.admin.createOrganization(dto, requirePlatformUser(request), request.requestId);
   }
 
   @Get('audit-logs')

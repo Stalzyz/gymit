@@ -30,6 +30,9 @@ export class UpdatePlatformOrganizationDto {
 
 export class CreatePlatformOrganizationDto {
   @IsString() @Length(2, 160) name!: string;
+  @IsString() @Length(2, 120) ownerName!: string;
+  @IsEmail() ownerEmail!: string;
+  @IsString() @Length(12, 128) ownerPassword!: string;
 }
 
 export class AuditQueryDto {

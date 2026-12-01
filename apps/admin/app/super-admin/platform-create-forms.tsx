@@ -12,14 +12,15 @@ function Feedback({ message }: { message: string }) {
 }
 
 export function OrganizationCreateForm() {
-  const [name, setName] = useState('');
+  const [form, setForm] = useState({ name: '', ownerName: '', ownerEmail: '', ownerPassword: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await api.platform.createOrganization({ name });
-      setName(''); setMessage('Organization created with a Main outlet and default roles.');
+      await api.platform.createOrganization(form);
+      setForm({ name: '', ownerName: '', ownerEmail: '', ownerPassword: '' });
+      setMessage('Organization and Gym Owner account created successfully.');
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Unable to create organization.');
     } finally { setBusy(false); }
@@ -27,9 +28,20 @@ export function OrganizationCreateForm() {
   return (
     <form onSubmit={submit} className="mt-5 rounded-xl border border-accent/30 bg-accent/5 p-4">
       <h3 className="font-medium">Add organization</h3>
-      <label className="mt-3 block max-w-md text-sm text-slate-300">Organization name
-        <input className={input} required minLength={2} value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm text-slate-300">Organization name
+          <input className={input} required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        </label>
+        <label className="text-sm text-slate-300">Owner name
+          <input className={input} required minLength={2} value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
+        </label>
+        <label className="text-sm text-slate-300">Owner email
+          <input className={input} required type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
+        </label>
+        <label className="text-sm text-slate-300">Owner password
+          <input className={input} required minLength={12} type="password" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} />
+        </label>
+      </div>
       <button disabled={busy} className="mt-4 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-surface disabled:opacity-60">
         {busy ? 'Creating…' : 'Create organization'}
       </button>

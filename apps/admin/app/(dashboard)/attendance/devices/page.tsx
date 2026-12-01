@@ -1,50 +1,41 @@
-import type { AttendanceDevice } from '@gym-saas/types';
-import { EmptyState, ErrorState } from '../../../../components/state-views';
+import Link from 'next/link';
+import type { AttendanceDevice, Outlet } from '@gym-saas/types';
 import { messageOf, serverApi } from '../../../../lib/api';
+import DeviceManager from './device-manager';
 
 export const dynamic = 'force-dynamic';
 
-export default async function DevicesPage() {
+export default async function AttendanceDevicesPage() {
   const api = await serverApi();
   let devices: AttendanceDevice[] = [];
+  let outlets: Outlet[] = [];
   let error: string | null = null;
 
   try {
-    devices = await api.attendance.devices.list();
+    const [deviceList, outletList] = await Promise.all([
+      api.attendance.devices.list(),
+      api.outlets.list(),
+    ]);
+    devices = deviceList;
+    outlets = outletList;
   } catch (cause) {
     error = messageOf(cause);
   }
 
   return (
     <section className="rounded-2xl border border-white/10 bg-panel p-6">
-      <h2 className="text-xl font-medium">Attendance devices</h2>
-      <p className="mt-2 text-sm text-slate-400">Only the mock provider is enabled until a vendor is contracted.</p>
-      {error ? <ErrorState message={error} /> : null}
-      <table className="mt-5 w-full text-left text-sm">
-        <thead className="text-slate-400">
-          <tr>
-            <th className="py-2">Identifier</th>
-            <th>Provider</th>
-            <th>Status</th>
-            <th>Last seen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {devices.map((device) => (
-            <tr key={device.id} className="border-t border-white/5">
-              <td className="py-2 font-mono text-xs">{device.deviceIdentifier}</td>
-              <td>{device.provider}</td>
-              <td>{device.status}</td>
-              <td>{device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString('en-IN') : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!error && devices.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState message="No devices registered yet." />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+            Attendance
+          </p>
+          <h2 className="mt-1 text-2xl font-semibold">Biometric &amp; Kiosk Devices</h2>
         </div>
-      ) : null}
+        <Link href="/attendance" className="text-sm text-accent hover:underline">
+          &larr; Back to attendance
+        </Link>
+      </div>
+      <DeviceManager initialDevices={devices} outlets={outlets} initialError={error} />
     </section>
   );
 }

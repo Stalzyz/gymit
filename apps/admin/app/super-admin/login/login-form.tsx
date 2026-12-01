@@ -229,61 +229,46 @@ export default function SuperAdminLoginForm({
               </label>
             </div>
 
-            <details className="mt-5" open={secondFactorNeeded}>
-              <summary className="cursor-pointer text-sm font-medium text-slate-300">
-                Two-step verification (required for platform)
-              </summary>
-              <fieldset
-                className={`mt-3 rounded-xl border p-4 ${
-                  secondFactorNeeded ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
-                }`}
-              >
-                <legend className="sr-only">Two-step verification</legend>
-                <p className="text-xs leading-5 text-slate-400">
-                  Only required for accounts that have it enabled.
-                </p>
-              <div className="mt-3">
-                {useRecovery ? (
-                  <label className="block text-sm text-slate-300">
-                    Recovery code
-                    <input
-                      className={fieldClass}
-                      type="text"
-                      autoComplete="off"
-                      placeholder="One-time recovery code"
-                      value={recoveryCode}
-                      onChange={(event) => setRecoveryCode(event.target.value)}
-                    />
-                  </label>
-                ) : (
-                  <label className="block text-sm text-slate-300">
-                    Authenticator code
-                    <input
-                      className={fieldClass}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      placeholder="6–8 digits"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                    />
-                  </label>
-                )}
-              </div>
-              <button
-                type="button"
-                className="mt-3 text-xs font-medium text-accent hover:underline"
-                onClick={() => setUseRecovery((value) => !value)}
-              >
-                {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
-              </button>
-              {secondFactorNeeded ? (
-                <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-200">
-                  Enter a current code or recovery code, then select Sign in again.
-                </p>
-              ) : null}
+            {secondFactorNeeded ? (
+              <fieldset className="mt-5 rounded-xl border border-amber-400/60 bg-amber-400/5 p-4">
+                <legend className="sr-only">Verification code</legend>
+                <div className="mt-1">
+                  {useRecovery ? (
+                    <label className="block text-sm text-slate-300">
+                      Recovery code
+                      <input
+                        className={fieldClass}
+                        type="text"
+                        autoComplete="off"
+                        placeholder="One-time recovery code"
+                        value={recoveryCode}
+                        onChange={(event) => setRecoveryCode(event.target.value)}
+                      />
+                    </label>
+                  ) : (
+                    <label className="block text-sm text-slate-300">
+                      Authenticator code
+                      <input
+                        className={fieldClass}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="6–8 digits"
+                        value={code}
+                        onChange={(event) => setCode(event.target.value)}
+                      />
+                    </label>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="mt-3 text-xs font-medium text-accent hover:underline"
+                  onClick={() => setUseRecovery((value) => !value)}
+                >
+                  {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
+                </button>
               </fieldset>
-            </details>
+            ) : null}
 
             <p aria-live="polite" className="mt-5 min-h-5 text-sm text-rose-300">
               {error}

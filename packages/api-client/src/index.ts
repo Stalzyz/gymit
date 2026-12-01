@@ -516,7 +516,35 @@ export const createApiClient = (options: ApiClientOptions) => {
       list: () => data<MembershipSummary[]>('/api/v1/organizations'),
       create: (name: string) => post<MembershipSummary>('/api/v1/organizations', { name }),
       get: (id: UUID) => data<Organization>(`/api/v1/organizations/${id}`),
-      update: (id: UUID, input: { name?: string; stateCode?: string; logoUrl?: string; timezone?: string }) =>
+      update: (
+        id: UUID,
+        input: {
+          name?: string;
+          stateCode?: string;
+          logoUrl?: string;
+          timezone?: string;
+          primaryColor?: string;
+          secondaryColor?: string;
+          accentColor?: string;
+          backgroundColor?: string;
+          surfaceColor?: string;
+          textColor?: string;
+          legalName?: string;
+          gstin?: string;
+          pan?: string;
+          billingAddress?: string;
+          sacCode?: string;
+          defaultTaxRate?: number;
+          invoicePrefix?: string;
+          invoiceTerms?: string;
+          bankName?: string;
+          accountHolder?: string;
+          accountNumber?: string;
+          ifscCode?: string;
+          upiId?: string;
+          paymentQrUrl?: string;
+        },
+      ) =>
         data<Organization>(`/api/v1/organizations/${id}`, {
           method: 'PATCH',
           body: JSON.stringify(input),

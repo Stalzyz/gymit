@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { TenantContext } from '@gym-saas/types';
 import { PrismaService } from '../../platform/database/prisma.service';
@@ -123,25 +124,60 @@ export class OrganizationsService {
         where: { organizationId: id },
         select: { settingsJson: true },
       });
-      const theme = Object.fromEntries(
-        Object.entries({
-          primaryColor: dto.primaryColor,
-          secondaryColor: dto.secondaryColor,
-          accentColor: dto.accentColor,
-          backgroundColor: dto.backgroundColor,
-          surfaceColor: dto.surfaceColor,
-          textColor: dto.textColor,
-        }).filter(([, value]) => value !== undefined),
-      );
-      if (Object.keys(theme).length > 0) {
-        const existingSettings =
-          current?.settingsJson && typeof current.settingsJson === 'object' && !Array.isArray(current.settingsJson)
-            ? current.settingsJson
-            : {};
+      const existingSettings =
+        current?.settingsJson && typeof current.settingsJson === 'object' && !Array.isArray(current.settingsJson)
+          ? (current.settingsJson as Record<string, unknown>)
+          : {};
+      const pickDefined = (entries: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined));
+
+      const theme = pickDefined({
+        primaryColor: dto.primaryColor,
+        secondaryColor: dto.secondaryColor,
+        accentColor: dto.accentColor,
+        backgroundColor: dto.backgroundColor,
+        surfaceColor: dto.surfaceColor,
+        textColor: dto.textColor,
+      });
+      const billing = pickDefined({
+        legalName: dto.legalName,
+        gstin: dto.gstin,
+        pan: dto.pan,
+        billingAddress: dto.billingAddress,
+        sacCode: dto.sacCode,
+        defaultTaxRate: dto.defaultTaxRate,
+        invoicePrefix: dto.invoicePrefix,
+        invoiceTerms: dto.invoiceTerms,
+      });
+      const payment = pickDefined({
+        bankName: dto.bankName,
+        accountHolder: dto.accountHolder,
+        accountNumber: dto.accountNumber,
+        ifscCode: dto.ifscCode,
+        upiId: dto.upiId,
+        paymentQrUrl: dto.paymentQrUrl,
+      });
+
+      if (
+        Object.keys(theme).length > 0 ||
+        Object.keys(billing).length > 0 ||
+        Object.keys(payment).length > 0 ||
+        dto.invoicePrefix !== undefined
+      ) {
+        const prevTheme = (existingSettings.theme as Record<string, unknown> | undefined) ?? {};
+        const prevBilling = (existingSettings.billing as Record<string, unknown> | undefined) ?? {};
+        const prevPayment = (existingSettings.payment as Record<string, unknown> | undefined) ?? {};
+        const nextSettings = {
+          ...existingSettings,
+          ...(Object.keys(theme).length > 0 ? { theme: { ...prevTheme, ...theme } } : {}),
+          ...(Object.keys(billing).length > 0 ? { billing: { ...prevBilling, ...billing } } : {}),
+          ...(Object.keys(payment).length > 0 ? { payment: { ...prevPayment, ...payment } } : {}),
+          ...(dto.invoicePrefix !== undefined ? { invoicePrefix: dto.invoicePrefix } : {}),
+        };
         await tx.organizationSettings.upsert({
           where: { organizationId: id },
-          create: { organizationId: id, settingsJson: { ...existingSettings, theme } },
-          update: { settingsJson: { ...existingSettings, theme } },
+          create: { organizationId: id, settingsJson: nextSettings as Prisma.InputJsonValue },
+          update: { settingsJson: nextSettings as Prisma.InputJsonValue },
         });
       }
       return updated;

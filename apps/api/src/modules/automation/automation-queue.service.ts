@@ -161,6 +161,22 @@ export class AutomationQueueService implements OnModuleInit, OnModuleDestroy {
             return tx.domainEvent.findMany({ where: { id: { in: lockedIds } } });
           },
         );
+        const actorId = await this.findOrganizationActor(organizationId);
+        if (!actorId) {
+          process.stderr.write(
+            `[automation] skipping outbox relay for org ${organizationId}: no active organization user\n`,
+          );
+          await withTenantTransaction(
+            this.prisma,
+            { organizationId, userId: randomUUID() },
+            (tx) =>
+              tx.domainEvent.updateMany({
+                where: { id: { in: claimed.map((event) => event.id) } },
+                data: { processedAt: new Date() },
+              }),
+          );
+          continue;
+        }
         for (const event of claimed) {
           const input: AutomationPublishEventInput = {
             eventId: event.id,
@@ -173,7 +189,7 @@ export class AutomationQueueService implements OnModuleInit, OnModuleDestroy {
             idempotencyKey: event.idempotencyKey,
           };
           await this.engine.ingestEvent(
-            this.systemTenant(organizationId, await this.organizationActor(organizationId)),
+            this.systemTenant(organizationId, actorId),
             input,
           );
         }
@@ -262,14 +278,19 @@ export class AutomationQueueService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async organizationActor(organizationId: string): Promise<string> {
+  private async findOrganizationActor(organizationId: string): Promise<string | null> {
     const member = await this.platform.organizationUser.findFirst({
       where: { organizationId, status: 'ACTIVE' },
       orderBy: { createdAt: 'asc' },
       select: { userId: true },
     });
-    if (!member) throw new Error('AUTOMATION_ACTOR_NOT_FOUND');
-    return member.userId;
+    return member?.userId ?? null;
+  }
+
+  private async organizationActor(organizationId: string): Promise<string> {
+    const userId = await this.findOrganizationActor(organizationId);
+    if (!userId) throw new Error('AUTOMATION_ACTOR_NOT_FOUND');
+    return userId;
   }
 
   private systemTenant(organizationId: string, userId: string): TenantContext {

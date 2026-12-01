@@ -1,49 +1,58 @@
-import type { AttendanceRecord } from '@gym-saas/types';
-import { EmptyState, ErrorState } from '../../../components/state-views';
+import type { AttendanceDevice, AttendanceRecord, Member } from '@gym-saas/types';
+import { ErrorState } from '../../../components/state-views';
 import { messageOf, serverApi } from '../../../lib/api';
+import { getStaffSession } from '../../../lib/staff-session';
+import AttendanceCheckInPanel from './attendance-checkin-panel';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AttendancePage() {
-  const api = await serverApi();
-  let records: AttendanceRecord[] = [];
+  const [api, session] = await Promise.all([serverApi(), getStaffSession()]);
+  const organizationName = session?.organizations[0]?.organizationName ?? 'Gym';
+
+  let todayRecords: AttendanceRecord[] = [];
+  let insideRecords: AttendanceRecord[] = [];
+  let historyRecords: AttendanceRecord[] = [];
+  let members: Member[] = [];
+  let devices: AttendanceDevice[] = [];
   let error: string | null = null;
 
   try {
-    records = await api.attendance.today();
+    const [today, inside, historyPage, memberPage, deviceList] = await Promise.all([
+      api.attendance.today(),
+      api.attendance.inside().catch(() => [] as AttendanceRecord[]),
+      api.attendance.history({ limit: 50 }).catch(() => ({ data: [] as AttendanceRecord[] })),
+      api.members.list({ limit: 100 }).catch(() => ({ data: [] as Member[] })),
+      api.attendance.devices.list().catch(() => [] as AttendanceDevice[]),
+    ]);
+    todayRecords = today;
+    insideRecords = inside;
+    historyRecords = historyPage.data;
+    members = memberPage.data;
+    devices = deviceList;
   } catch (cause) {
     error = messageOf(cause);
   }
 
+  const devicesOnline = devices.filter((d) => d.status === 'ACTIVE').length;
+
   return (
-    <section className="rounded-2xl border border-white/10 bg-panel p-6">
-      <h2 className="text-xl font-medium">Today&apos;s attendance</h2>
+    <div className="space-y-4">
       {error ? <ErrorState message={error} /> : null}
-      <table className="mt-5 w-full text-left text-sm">
-        <thead className="text-slate-400">
-          <tr>
-            <th className="py-2">Member</th>
-            <th>Check in</th>
-            <th>Check out</th>
-            <th>Method</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((record) => (
-            <tr key={record.id} className="border-t border-white/5">
-              <td className="py-2 font-mono text-xs">{record.memberId.slice(0, 8)}</td>
-              <td>{new Date(record.checkIn).toLocaleTimeString('en-IN')}</td>
-              <td>{record.checkOut ? new Date(record.checkOut).toLocaleTimeString('en-IN') : '—'}</td>
-              <td>{record.method}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!error && records.length === 0 ? (
-        <div className="mt-4">
-          <EmptyState message="No check-ins recorded today." />
-        </div>
-      ) : null}
-    </section>
+      <AttendanceCheckInPanel
+        members={members.map(({ id, memberCode, name, phone }) => ({
+          id,
+          memberCode,
+          name,
+          phone,
+        }))}
+        todayRecords={todayRecords}
+        insideRecords={insideRecords}
+        historyRecords={historyRecords}
+        devicesOnline={devicesOnline}
+        devicesTotal={devices.length}
+        organizationName={organizationName}
+      />
+    </div>
   );
 }

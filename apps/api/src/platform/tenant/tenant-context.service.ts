@@ -26,6 +26,8 @@ export interface MembershipSummary {
   organizationName: string;
   slug: string;
   status: string;
+  roleName?: string;
+  permissions?: PermissionKey[];
 }
 
 @Injectable()
@@ -36,19 +38,34 @@ export class TenantContextService {
   ) {}
 
   async listMemberships(userId: string): Promise<MembershipSummary[]> {
-    return withAuthBootstrap(this.prisma, userId, async (tx) => {
-      const memberships = await tx.organizationUser.findMany({
+    const memberships = await withAuthBootstrap(this.prisma, userId, async (tx) =>
+      tx.organizationUser.findMany({
         where: { userId, status: 'ACTIVE' },
-        include: { organization: { select: { name: true, slug: true, status: true } } },
+        include: {
+          organization: { select: { name: true, slug: true, status: true } },
+        },
         orderBy: { createdAt: 'asc' },
-      });
-      return memberships.map((membership) => ({
-        organizationId: membership.organizationId,
-        organizationName: membership.organization.name,
-        slug: membership.organization.slug,
-        status: membership.organization.status,
-      }));
-    });
+      }),
+    );
+
+    return Promise.all(
+      memberships.map(async (membership) => {
+        const resolved = await this.resolvePermissions(
+          userId,
+          membership.organizationId,
+          membership.id,
+        );
+        const roleName = resolved.roleKeys.join(', ') || undefined;
+        return {
+          organizationId: membership.organizationId,
+          organizationName: membership.organization.name,
+          slug: membership.organization.slug,
+          status: membership.organization.status,
+          ...(roleName ? { roleName } : {}),
+          permissions: resolved.permissions as PermissionKey[],
+        };
+      }),
+    );
   }
 
   async validateMembership(userId: string, organizationId: string): Promise<{ id: string } | null> {

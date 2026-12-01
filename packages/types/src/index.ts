@@ -152,6 +152,8 @@ export interface MembershipSummary {
   organizationName: string;
   slug: string;
   status: OrganizationStatus;
+  roleName?: string;
+  permissions?: PermissionKey[];
 }
 
 export interface AuthSession {

@@ -43,9 +43,6 @@ function friendlyError(code: string, message: string): string {
   if (code === 'PASSWORD_LOGIN_DISABLED') {
     return 'Password sign-in is paused until production is ready. No password was accepted.';
   }
-  if (code === 'SECOND_FACTOR_REQUIRED' || /second factor|authenticator|mfa/i.test(message)) {
-    return 'That account uses two-step verification. Enter a current authenticator code below.';
-  }
   if (/invalid email or password/i.test(message)) {
     return 'Email or password was not recognised. Check both and try again.';
   }
@@ -63,11 +60,7 @@ export function StaffLoginForm({
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [useRecovery, setUseRecovery] = useState(false);
-  const [secondFactorNeeded, setSecondFactorNeeded] = useState(false);
   const [verified, setVerified] = useState(false);
   const [linkedWhatsapp, setLinkedWhatsapp] = useState('');
   const [googleBusy, setGoogleBusy] = useState(false);
@@ -94,8 +87,6 @@ export function StaffLoginForm({
         body: JSON.stringify({
           email,
           password,
-          ...(code.trim() ? { code: code.trim() } : {}),
-          ...(recoveryCode.trim() ? { recoveryCode: recoveryCode.trim() } : {}),
         }),
       });
       const payload: unknown = await response.json().catch(() => null);
@@ -104,9 +95,6 @@ export function StaffLoginForm({
         const failureCode = failure?.code ?? 'REQUEST_FAILED';
         const failureMessage = failure?.message ?? `Sign-in failed (${response.status})`;
         setError(friendlyError(failureCode, failureMessage));
-        if (/second factor|authenticator|recovery code|mfa/i.test(`${failureCode} ${failureMessage}`)) {
-          setSecondFactorNeeded(true);
-        }
         return;
       }
       if (!identityOf(payload)) {
@@ -146,7 +134,6 @@ export function StaffLoginForm({
           ? [
               'Use your work email and password, or request an email code.',
               'Google sign-in uses the account linked to your organization.',
-              'Two-step verification is requested only if your account has it enabled.',
               LINKED_WHATSAPP_COPY,
             ]
           : [
@@ -240,63 +227,6 @@ export function StaffLoginForm({
                 </span>
               </label>
             </div>
-
-            <details className="mt-5" open={secondFactorNeeded}>
-              <summary className="cursor-pointer text-sm font-medium text-slate-300">
-                Two-step verification (if enabled)
-              </summary>
-              <fieldset
-                className={`mt-3 rounded-xl border p-4 ${
-                  secondFactorNeeded ? 'border-amber-400/60 bg-amber-400/5' : 'border-white/10'
-                }`}
-              >
-                <legend className="sr-only">Two-step verification</legend>
-                <p className="text-xs leading-5 text-slate-400">
-                  Only needed if your account has it enabled. We will ask automatically.
-                </p>
-              <div className="mt-3">
-                {useRecovery ? (
-                  <label className="block text-sm text-slate-300">
-                    Recovery code
-                    <input
-                      className={fieldClass}
-                      type="text"
-                      autoComplete="off"
-                      placeholder="One-time recovery code"
-                      value={recoveryCode}
-                      onChange={(event) => setRecoveryCode(event.target.value)}
-                    />
-                  </label>
-                ) : (
-                  <label className="block text-sm text-slate-300">
-                    Authenticator code
-                    <input
-                      className={fieldClass}
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      placeholder="6–8 digits"
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                    />
-                  </label>
-                )}
-              </div>
-              <button
-                type="button"
-                className="mt-3 text-xs font-medium text-accent hover:underline"
-                onClick={() => setUseRecovery((value) => !value)}
-              >
-                {useRecovery ? 'Use authenticator code instead' : 'Use a recovery code instead'}
-              </button>
-              {secondFactorNeeded ? (
-                <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-200">
-                  Enter a current authenticator code or an unused recovery code, then select Sign in
-                  again.
-                </p>
-              ) : null}
-              </fieldset>
-            </details>
 
             <p aria-live="polite" className="mt-5 min-h-5 text-sm text-rose-300">
               {error}

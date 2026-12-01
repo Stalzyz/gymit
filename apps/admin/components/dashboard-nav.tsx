@@ -2,69 +2,93 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { isTrainerOnlyRole } from '../lib/role-access';
+import {
+  BadgeIcon,
+  CalendarIcon,
+  CheckInIcon,
+  DumbbellIcon,
+  LeadIcon,
+  PlanIcon,
+  SettingsIcon,
+  UsersIcon,
+  WalletIcon,
+} from './nav-icons';
 
-type NavItem = { href: string; label: string };
+type NavItem = { href: string; label: string; icon: ReactNode; permission?: string };
 type NavGroup = { label: string; items: NavItem[] };
 
-const GROUPS: NavGroup[] = [
+const TRAINER_GROUPS: NavGroup[] = [
   {
-    label: 'Membership',
+    label: 'Members',
+    items: [{ href: '/members', label: 'Members', icon: <UsersIcon /> }],
+  },
+];
+
+const ADMIN_GROUPS: NavGroup[] = [
+  {
+    label: 'Members',
     items: [
-      { href: '/members', label: 'Members' },
-      { href: '/membership-plans', label: 'Plans' },
-      { href: '/memberships', label: 'Memberships' },
+      { href: '/members', label: 'Members', icon: <UsersIcon />, permission: 'members.view' },
+      { href: '/membership-plans', label: 'Plans', icon: <PlanIcon />, permission: 'memberships.view' },
+      { href: '/memberships', label: 'Memberships', icon: <BadgeIcon />, permission: 'memberships.view' },
     ],
   },
   {
-    label: 'Operations',
+    label: 'Gyms & Trainers',
     items: [
-      { href: '/attendance', label: 'Attendance' },
-      { href: '/attendance/inside', label: 'Inside now' },
-      { href: '/attendance/devices', label: 'Devices' },
+      { href: '/settings/outlets', label: 'Gyms & Outlets', icon: <PlanIcon />, permission: 'outlets.view' },
+      { href: '/fitness/trainers', label: 'Trainers', icon: <DumbbellIcon />, permission: 'trainers.view' },
+      { href: '/attendance', label: 'Attendance', icon: <CheckInIcon />, permission: 'attendance.view' },
+      { href: '/fitness/classes', label: 'Classes', icon: <CalendarIcon />, permission: 'classes.view' },
     ],
   },
   {
-    label: 'Fitness',
+    label: 'Admin',
     items: [
-      { href: '/fitness/trainers', label: 'Trainers' },
-      { href: '/fitness/classes', label: 'Classes' },
-      { href: '/fitness/workout-plans', label: 'Workout plans' },
-      { href: '/fitness/diet-plans', label: 'Diet plans' },
-    ],
-  },
-  {
-    label: 'System',
-    items: [
-      { href: '/automation', label: 'Automation' },
-      { href: '/super-admin', label: 'Platform admin' },
-    ],
-  },
-  {
-    label: 'Settings',
-    items: [
-      { href: '/settings', label: 'Organization settings' },
-      { href: '/settings/outlets', label: 'Outlets' },
-      { href: '/fitness/trainers', label: 'Team invitations' },
+      { href: '/payments', label: 'Payments', icon: <WalletIcon />, permission: 'payments.view' },
+      { href: '/finance', label: 'Finance & Expenses', icon: <WalletIcon />, permission: 'finance.view' },
+      { href: '/enquiries', label: 'Enquiries', icon: <LeadIcon />, permission: 'enquiries.view' },
+      { href: '/settings', label: 'Settings', icon: <SettingsIcon />, permission: 'settings.manage' },
     ],
   },
 ];
 
-function isActive(pathname: string, href: string): boolean {
+export function isNavActive(pathname: string, href: string): boolean {
   if (pathname === href) return true;
-  // A child route should highlight its parent only for real path segments.
   return pathname.startsWith(`${href}/`);
 }
 
-export function DashboardNav() {
+export function DashboardNav({
+  onNavigate,
+  roleName,
+  permissions,
+}: {
+  onNavigate?: () => void;
+  roleName?: string;
+  permissions?: readonly string[];
+}) {
   const pathname = usePathname();
-  // Longest href wins so /attendance/devices does not also mark /attendance.
-  const activeHref = GROUPS.flatMap((group) => group.items)
-    .filter((item) => isActive(pathname, item.href))
+  const trainerOnly = isTrainerOnlyRole(roleName, permissions);
+  const permissionSet = permissions && permissions.length > 0 ? new Set(permissions) : null;
+  const groups = trainerOnly
+    ? TRAINER_GROUPS
+    : ADMIN_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter(
+          (item) => !item.permission || !permissionSet || permissionSet.has(item.permission),
+        ),
+      })).filter((group) => group.items.length > 0);
+
+  const activeHref = groups
+    .flatMap((group) => group.items)
+    .filter((item) => isNavActive(pathname, item.href))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
     <nav aria-label="Operations" className="space-y-6">
-      {GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.label}>
           <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
             {group.label}
@@ -76,18 +100,16 @@ export function DashboardNav() {
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    onClick={onNavigate}
                     aria-current={active ? 'page' : undefined}
-                    className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition ${
+                    className={`flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition ${
                       active
                         ? 'border-accent/40 bg-accent/10 text-accent'
                         : 'border-transparent text-slate-300 hover:border-white/10 hover:bg-white/5 hover:text-accent'
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-accent' : 'bg-slate-600'}`}
-                    />
-                    {item.label}
+                    <span className={active ? 'text-accent' : 'text-slate-400'}>{item.icon}</span>
+                    <span>{item.label}</span>
                   </Link>
                 </li>
               );

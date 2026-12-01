@@ -1,25 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { resolveTenantProxyTarget } from '../../../../lib/tenant-proxy';
 
 const API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:3001';
-const ALLOWED_ROOTS = new Set(['members', 'membership-plans', 'invitations', 'roles']);
-
-function targetFor(request: NextRequest): string | null {
-  const path = request.nextUrl.pathname
-    .replace(/^\/api\/tenant\//, '')
-    .split('/')
-    .filter(Boolean)
-    .join('/');
-  const root = path.split('/')[0] ?? '';
-  if (!ALLOWED_ROOTS.has(root)) return null;
-  return `${API_BASE_URL.replace(/\/$/, '')}/api/v1/${path}${request.nextUrl.search}`;
-}
 
 async function proxy(request: NextRequest): Promise<NextResponse> {
-  const target = targetFor(request);
+  const target = resolveTenantProxyTarget(
+    request.nextUrl.pathname,
+    request.nextUrl.search,
+    API_BASE_URL,
+  );
   if (!target) return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Unknown tenant path' } }, { status: 404 });
 
   const headers = new Headers();
-  for (const name of ['cookie', 'content-type', 'origin', 'x-csrf-token']) {
+  for (const name of [
+    'cookie',
+    'content-type',
+    'origin',
+    'x-csrf-token',
+    'idempotency-key',
+    'x-organization-id',
+    'x-outlet-id',
+  ]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

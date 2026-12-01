@@ -402,13 +402,17 @@ export class AutomationService {
     };
   }
 
-  async cancelExecution(tenant: TenantContext, id: string): Promise<{ cancelled: boolean }> {
+  async cancelExecution(tenant: TenantContext, id: string): Promise<{ cancelled: boolean; execution?: any }> {
     const cancelled = await this.engine.cancelExecution(
-      tenant.organizationId, id, tenant.userId,
+      tenant.organizationId,
+      id,
+      tenant.userId,
     );
     if (!cancelled) throw this.notFound('EXECUTION_NOT_FOUND', 'Execution not found');
     await this.writeAudit(tenant, 'AUTOMATION_EXECUTION_CANCELLED', id);
-    return { cancelled };
+    // Fetch the updated execution view so callers see the new status
+    const execution = await this.getExecution(tenant, id);
+    return { cancelled, execution };
   }
 
   async retryExecution(

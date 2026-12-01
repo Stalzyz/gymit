@@ -3,7 +3,13 @@
 import type { RegisterInput } from '@gym-saas/types';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
-import { AuthHelpCard, AuthShell, AuthError, otpPath } from '../../components/auth-shell';
+import {
+  AuthHelpCard,
+  AuthShell,
+  AuthError,
+  otpPath,
+  PasswordLoginPaused,
+} from '../../components/auth-shell';
 
 const fieldClass =
   'mt-1.5 w-full rounded-xl border border-white/10 bg-surface px-3.5 py-3 text-sm text-slate-100 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20';
@@ -13,7 +19,11 @@ const primaryButton =
 
 type Envelope = { error?: { code?: string; message?: string } };
 
-export function RegisterForm() {
+export function RegisterForm({
+  passwordLoginEnabled = false,
+}: {
+  passwordLoginEnabled?: boolean;
+}) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [organizationName, setOrganizationName] = useState('');
@@ -83,7 +93,8 @@ export function RegisterForm() {
         />
       }
     >
-      <form onSubmit={submit} className="mt-7 space-y-4 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">
+      {passwordLoginEnabled ? (
+        <form onSubmit={submit} className="mt-7 space-y-4 rounded-2xl border border-white/10 bg-surface/40 p-5 sm:p-6">
         <label className="block text-sm font-medium text-slate-300">
           Full name
           <input className={fieldClass} required autoComplete="name" value={name} onChange={(event) => setName(event.target.value)} />
@@ -125,6 +136,13 @@ export function RegisterForm() {
           {busy ? 'Creating your workspace…' : 'Create gym account'}
         </button>
       </form>
+      ) : (
+        <PasswordLoginPaused
+          audience="Staff registration"
+          alternateHref="/preview"
+          alternateLabel="Open public preview"
+        />
+      )}
     </AuthShell>
   );
 }

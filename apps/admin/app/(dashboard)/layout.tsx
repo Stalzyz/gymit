@@ -5,20 +5,28 @@ import type { CSSProperties, ReactNode } from 'react';
 import { DashboardNav } from '../../components/dashboard-nav';
 import { SignOutButton, SignOutEverywhereButton } from '../../components/session-actions';
 import { serverApi } from '../../lib/api';
+import { isTrainerOnlyRole } from '../../lib/role-access';
 import { getStaffSession, safeNext } from '../../lib/staff-session';
 import { safeBrandTheme } from '../../lib/branding';
 
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
+  const requestHeaders = await headers();
+  const currentPath = safeNext(requestHeaders.get('x-ui-path') ?? undefined);
   const session = await getStaffSession();
   if (!session) {
-    const requestHeaders = await headers();
-    const returnTo = safeNext(requestHeaders.get('x-ui-path') ?? undefined);
-    redirect(`/login?${new URLSearchParams({ next: returnTo }).toString()}`);
+    redirect(`/login?${new URLSearchParams({ next: currentPath }).toString()}`);
   }
 
   const organization = session.organizations[0];
+  const roleName = organization?.roleName ?? 'Staff';
+  const permissions = organization?.permissions ?? [];
+  const trainerOnly = isTrainerOnlyRole(roleName, permissions);
+
+  if (trainerOnly && !currentPath.startsWith('/members')) {
+    redirect('/members');
+  }
   const contextLabel = organization
     ? `${organization.organizationName} · ${organization.slug}`
     : session.user.email;
@@ -53,15 +61,19 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         >
           <div className="mb-8">
             <p className="text-sm uppercase tracking-[0.2em] text-accent">Gym SaaS</p>
-            <p className="mt-1 text-xs text-slate-500">Staff operations</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {trainerOnly ? 'Trainer · Members' : 'Admin operations'}
+            </p>
           </div>
-          <DashboardNav />
+          <DashboardNav roleName={roleName} permissions={permissions} />
         </aside>
 
         <main className="min-w-0">
           <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
             <div>
-              <h1 className="text-2xl font-semibold">Operations</h1>
+              <h1 className="text-2xl font-semibold">
+                {trainerOnly ? 'Member Details' : 'Operations'}
+              </h1>
               <p className="mt-1 text-xs text-slate-400">{contextLabel}</p>
             </div>
             <div className="flex items-center gap-3 lg:hidden">
@@ -95,6 +107,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
                   <dt className="text-xs text-slate-500">Signed in as</dt>
                   <dd className="mt-0.5 break-words text-slate-200">{session.user.email}</dd>
                 </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Role</dt>
+                  <dd className="mt-0.5 text-slate-200">{roleName}</dd>
+                </div>
               </dl>
               <div className="mt-5 space-y-3 border-t border-white/10 pt-4">
                 <SignOutButton />
@@ -102,17 +118,19 @@ export default async function DashboardLayout({ children }: { children: ReactNod
               </div>
             </section>
 
-            <section className="rounded-2xl border border-white/10 bg-panel p-5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-                Shortcuts
-              </p>
-              <Link
-                href="/super-admin"
-                className="mt-3 flex min-h-11 items-center rounded-xl border border-white/10 px-3 text-sm text-slate-300 transition hover:border-accent hover:text-accent"
-              >
-                Platform admin
-              </Link>
-            </section>
+            {!trainerOnly ? (
+              <section className="rounded-2xl border border-white/10 bg-panel p-5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  Shortcuts
+                </p>
+                <Link
+                  href="/super-admin"
+                  className="mt-3 flex min-h-11 items-center rounded-xl border border-white/10 px-3 text-sm text-slate-300 transition hover:border-accent hover:text-accent"
+                >
+                  Platform admin
+                </Link>
+              </section>
+            ) : null}
           </div>
         </aside>
       </div>

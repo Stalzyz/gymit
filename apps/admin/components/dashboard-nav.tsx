@@ -9,6 +9,7 @@ import {
   CalendarIcon,
   CheckInIcon,
   DumbbellIcon,
+  InventoryIcon,
   LeadIcon,
   PlanIcon,
   SettingsIcon,
@@ -49,6 +50,7 @@ const ADMIN_GROUPS: NavGroup[] = [
     items: [
       { href: '/payments', label: 'Payments', icon: <WalletIcon />, permission: 'payments.view' },
       { href: '/finance', label: 'Finance & Expenses', icon: <WalletIcon />, permission: 'finance.view' },
+      { href: '/inventory', label: 'Inventory', icon: <InventoryIcon />, permission: 'inventory.view' },
       { href: '/enquiries', label: 'Enquiries', icon: <LeadIcon />, permission: 'enquiries.view' },
       { href: '/settings', label: 'Settings', icon: <SettingsIcon />, permission: 'settings.manage' },
     ],

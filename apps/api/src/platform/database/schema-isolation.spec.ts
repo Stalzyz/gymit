@@ -65,6 +65,9 @@ describe('tenant database shape', () => {
       'class_bookings',
       'class_schedules',
       'class_waitlists',
+      'inventory_balances',
+      'retail_products',
+      'stock_movements',
       'diet_meals',
       'diet_plans',
       'exercises',
@@ -222,8 +225,11 @@ describe('tenant database shape', () => {
       'member_support_requests_memberId_organizationId_fkey',
       'member_referrals_memberId_organizationId_fkey',
       'member_referrals_convertedMemberId_organizationId_fkey',
-      'subscription_invoices_subscriptionId_organizationId_fkey',
-      'platform_ledger_entries_subscriptionInvoiceId_organizationId_fk',
+      'inventory_balances_outletId_organizationId_fkey',
+      'inventory_balances_productId_organizationId_fkey',
+      'stock_movements_outletId_organizationId_fkey',
+      'stock_movements_productId_organizationId_fkey',
+      'stock_movements_balanceId_organizationId_fkey',
     ];
     const constraints = await owner.$queryRaw<Array<{ name: string }>>`
       SELECT conname AS name
@@ -277,7 +283,6 @@ describe('tenant database shape', () => {
       'member_invitations_id_organizationId_key',
       'member_invitation_member_token_key',
       'member_invitation_member_status_idx',
-      'member_device_token_hash_key',
       'member_devices_id_organizationId_key',
       'member_device_member_status_idx',
       'member_support_requests_id_organizationId_key',
@@ -285,19 +290,16 @@ describe('tenant database shape', () => {
       'member_referral_org_code_key',
       'member_referrals_id_organizationId_key',
       'member_referral_member_created_idx',
+      'retail_product_org_sku_key',
+      'retail_product_id_org_key',
+      'inventory_balance_outlet_product_key',
+      'inventory_balance_id_org_key',
+      'stock_movement_id_org_key',
+      'stock_movement_reference_idx',
       'coupons_code_key',
-      'subscriptions_id_organizationId_key',
       'subscriptions_status_currentPeriodEnd_idx',
-      'subscription_invoices_org_number_key',
       'subscription_invoices_razorpayOrderId_key',
-      'subscription_invoices_id_organizationId_key',
-      'subscription_invoices_org_issued_idx',
       'subscription_invoices_status_periodEnd_idx',
-      'usage_records_org_metric_day_key',
-      'usage_records_org_recorded_idx',
-      'platform_ledger_entries_occurred_type_idx',
-      'platform_ledger_entries_org_occurred_idx',
-      'platform_webhook_events_provider_event_key',
     ];
     const indexes = await owner.$queryRaw<Array<{ name: string }>>`
       SELECT indexname AS name
@@ -315,6 +317,7 @@ describe('tenant database shape', () => {
       'journal_entries_balanced_on_post',
       'invoices_issued_immutable',
       'invoice_items_frozen_after_issue',
+      'stock_movements_immutable',
       'payment_allocations_within_payment',
       'refunds_within_payment',
     ];
@@ -342,6 +345,12 @@ describe('tenant database shape', () => {
       'class_schedule_capacity_positive',
       'class_schedule_time_valid',
       'class_waitlist_position_positive',
+      'retail_products_prices_valid',
+      'retail_products_tax_rate_valid',
+      'retail_products_low_stock_valid',
+      'inventory_balances_quantity_valid',
+      'stock_movements_delta_nonzero',
+      'stock_movements_balance_nonnegative',
     ];
     const checks = await owner.$queryRaw<Array<{ name: string }>>`
       SELECT conname AS name

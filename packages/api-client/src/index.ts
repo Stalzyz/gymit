@@ -60,6 +60,7 @@ import type {
   CreateTrialBookingInput,
   CreateWorkoutPlanInput,
   CreditNoteInput,
+  CreateRetailProductInput,
   CheckoutSession,
   CrmTask,
   DietMealInput,
@@ -78,6 +79,7 @@ import type {
   FollowUpInput,
   Invoice,
   InvoiceQuery,
+  InventoryBalanceView,
   Invitation,
   JournalEntryView,
   LeadActivity,
@@ -121,9 +123,13 @@ import type {
   QrTokenClaims,
   Refund,
   RegisterInput,
+  RetailProductView,
   Role,
   SendNotificationInput,
   SendResult,
+  StockAdjustmentInput,
+  StockAdjustmentResult,
+  StockMovementView,
   SuppressionEntry,
   SwitchOrganizationInput,
   TrainerAvailabilityView,
@@ -134,6 +140,7 @@ import type {
   UpdateEnquiryInput,
   UpdateExpenseInput,
   UpdateMemberInput,
+  UpdateRetailProductInput,
   UpdateTaskInput,
   UUID,
   VerifyCheckoutInput,
@@ -886,6 +893,27 @@ export const createApiClient = (options: ApiClientOptions) => {
         cancelBooking: (id: UUID) =>
           data<FitnessDeleteResult>(`/api/v1/fitness/bookings/${id}`, { method: 'DELETE' }),
       },
+    },
+
+    inventory: {
+      products: (params: { outletId?: UUID; status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'; search?: string } = {}) =>
+        data<RetailProductView[]>(`/api/v1/inventory/products${queryString(params)}`),
+      createProduct: (input: CreateRetailProductInput) =>
+        post<RetailProductView>('/api/v1/inventory/products', input),
+      getProduct: (id: UUID) => data<RetailProductView>(`/api/v1/inventory/products/${id}`),
+      updateProduct: (id: UUID, input: UpdateRetailProductInput) =>
+        data<RetailProductView>(`/api/v1/inventory/products/${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(input),
+        }),
+      archiveProduct: (id: UUID) =>
+        data<RetailProductView>(`/api/v1/inventory/products/${id}`, { method: 'DELETE' }),
+      balances: (params: { outletId?: UUID } = {}) =>
+        data<InventoryBalanceView[]>(`/api/v1/inventory/balances${queryString(params)}`),
+      adjustStock: (productId: UUID, input: StockAdjustmentInput) =>
+        post<StockAdjustmentResult>(`/api/v1/inventory/products/${productId}/stock-adjustments`, input),
+      movements: (params: { outletId?: UUID; productId?: UUID; from?: string; to?: string } = {}) =>
+        data<StockMovementView[]>(`/api/v1/inventory/movements${queryString(params)}`),
     },
 
     integrations: {

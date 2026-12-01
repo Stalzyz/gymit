@@ -1437,6 +1437,100 @@ export interface ClassFeedbackView {
   updatedAt: IsoDateTime;
 }
 
+// ---------------------------------------------------------------------------
+// Retail inventory. Decimal columns are serialized as strings so money and
+// tax rates never pass through floating point arithmetic.
+// ---------------------------------------------------------------------------
+
+export type RetailProductStatus = 'ACTIVE' | 'ARCHIVED';
+
+export type StockMovementType =
+  | 'OPENING'
+  | 'PURCHASE'
+  | 'ADJUSTMENT_IN'
+  | 'ADJUSTMENT_OUT'
+  | 'DAMAGE'
+  | 'SALE'
+  | 'RETURN';
+
+export interface RetailProductView {
+  id: UUID;
+  organizationId: UUID;
+  sku: string;
+  name: string;
+  description: string | null;
+  category: string | null;
+  unitType: string;
+  hsnCode: string | null;
+  salePrice: string;
+  costPrice: string | null;
+  taxRate: string;
+  status: RetailProductStatus;
+  trackInventory: boolean;
+  lowStockThreshold: number;
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+  balances: InventoryBalanceView[];
+}
+
+export interface InventoryBalanceView {
+  id: UUID;
+  organizationId: UUID;
+  outletId: UUID;
+  productId: UUID;
+  quantityOnHand: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+  updatedAt: IsoDateTime;
+  product?: { id: UUID; sku: string; name: string } | null;
+}
+
+export interface StockMovementView {
+  id: UUID;
+  organizationId: UUID;
+  outletId: UUID;
+  productId: UUID;
+  balanceId: UUID;
+  movementType: StockMovementType;
+  quantityDelta: number;
+  balanceAfter: number;
+  reason: string | null;
+  referenceType: string | null;
+  referenceId: UUID | null;
+  actorId: UUID;
+  createdAt: IsoDateTime;
+}
+
+export interface CreateRetailProductInput {
+  sku: string;
+  name: string;
+  description?: string;
+  category?: string;
+  unitType?: string;
+  hsnCode?: string;
+  salePrice: string;
+  costPrice?: string;
+  taxRate?: string;
+  trackInventory?: boolean;
+  lowStockThreshold?: number;
+}
+
+export type UpdateRetailProductInput = Partial<CreateRetailProductInput>;
+
+export interface StockAdjustmentInput {
+  outletId: UUID;
+  movementType: StockMovementType;
+  quantityDelta: number;
+  reason?: string;
+  referenceType?: string;
+  referenceId?: UUID;
+}
+
+export interface StockAdjustmentResult {
+  balance: InventoryBalanceView;
+  movement: StockMovementView;
+}
+
 export interface CreateTrainerInput {
   organizationUserId: UUID;
   outletId: UUID;

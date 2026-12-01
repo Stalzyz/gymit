@@ -360,7 +360,7 @@ BEGIN
           'member_invitations_id_organizationId_key',
           'member_invitation_member_token_key',
           'member_invitation_member_status_idx',
-          'member_device_token_hash_key',
+          'member_devices_tokenHash_key',
           'member_devices_id_organizationId_key',
           'member_device_member_status_idx',
           'member_support_requests_id_organizationId_key',
@@ -387,9 +387,9 @@ BEGIN
       WHERE contype = 'f'
         AND conname = ANY(ARRAY[
           'subscription_invoices_organizationId_fkey',
-          'subscription_invoices_subscriptionId_organizationId_fkey',
+          'subscription_invoices_subscriptionId_fkey',
           'usage_records_organizationId_fkey',
-          'platform_ledger_entries_subscriptionInvoiceId_organizationId_fk'
+          'platform_ledger_entries_subscriptionInvoiceId_fkey'
         ]::text[])) <> 4 THEN
     RAISE EXCEPTION 'Phase 8 billing composite organization FKs are missing';
   END IF;
@@ -399,19 +399,18 @@ BEGIN
         AND indexname = ANY(ARRAY[
           'coupons_code_key',
           'coupons_status_code_idx',
-          'subscriptions_id_organizationId_key',
+          'subscriptions_one_live_per_org',
           'subscriptions_status_currentPeriodEnd_idx',
-          'subscription_invoices_org_number_key',
           'subscription_invoices_razorpayOrderId_key',
-          'subscription_invoices_id_organizationId_key',
-          'subscription_invoices_org_issued_idx',
+          'subscription_invoices_organizationId_invoiceNumber_key',
+          'subscription_invoices_organizationId_issuedAt_idx',
           'subscription_invoices_status_periodEnd_idx',
-          'usage_records_org_metric_day_key',
-          'usage_records_org_recorded_idx',
-          'platform_ledger_entries_occurred_type_idx',
-          'platform_ledger_entries_org_occurred_idx',
-          'platform_webhook_events_provider_event_key'
-        ]::text[])) <> 14 THEN
+          'usage_records_organizationId_metric_recordedAt_key',
+          'usage_records_organizationId_recordedAt_idx',
+          'platform_ledger_entries_occurredAt_entryType_idx',
+          'platform_ledger_entries_organizationId_occurredAt_idx',
+          'platform_webhook_events_provider_eventId_key'
+        ]::text[])) <> 13 THEN
     RAISE EXCEPTION 'Phase 8 billing uniqueness or lookup indexes are missing';
   END IF;
 

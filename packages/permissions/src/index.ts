@@ -38,7 +38,8 @@ export const SYSTEM_ROLES = {
     permissions: ['organizations.view', 'outlets.view', 'members.view', 'members.create',
       'members.update', 'memberships.view', 'memberships.manage', 'attendance.view',
       'attendance.checkin', 'attendance.checkout', 'payments.view', 'payments.create',
-      'enquiries.view', 'enquiries.manage', 'classes.view'],
+      'enquiries.view', 'enquiries.manage', 'classes.view',
+      'inventory.view', 'inventory.manage'],
   },
   SALES_EXECUTIVE: {
     name: 'Sales Executive',
@@ -53,7 +54,8 @@ export const SYSTEM_ROLES = {
   ACCOUNTANT: {
     name: 'Accountant',
     permissions: ['organizations.view', 'payments.view', 'payments.export', 'finance.view',
-      'finance.export', 'expenses.manage', 'reports.view', 'reports.export'],
+      'finance.export', 'expenses.manage', 'reports.view', 'reports.export',
+      'inventory.view'],
   },
   MEMBER: {
     name: 'Member',

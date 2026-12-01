@@ -490,7 +490,7 @@ publish never changes a run mid-flight.
 
 | Group | Tables | Notes |
 | --- | --- | --- |
-| Inventory | `product_categories`, `products`, `inventory_balances`, `inventory_movements` | movements append-only; balance derived or maintained via transaction |
+| Inventory | `retail_products`, `inventory_balances`, `stock_movements` | products are tenant-owned by normalized SKU; balances are outlet-owned; movements are append-only with `quantityDelta` and resulting `balanceAfter` |
 | Referrals | `referral_codes`, `referrals`, `loyalty_transactions`, `coupons` | `UNIQUE (organizationId, code)`; reward issuance idempotent |
 | System | `audit_logs`, `notifications`, `notification_preferences`, `file_attachments`, `webhook_endpoints`, `webhook_deliveries`, `idempotency_keys`, `domain_events` | `idempotency_keys` is tenant-owned with FORCE RLS; outbox `domain_events` claimed with `FOR UPDATE SKIP LOCKED` |
 | Support (PWA) | `support_requests` | open decision: in-app vs email-only |

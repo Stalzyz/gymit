@@ -273,6 +273,24 @@ GET/POST /staff                       PATCH /staff/:id
 POST /staff/:id/invite                PATCH /staff/:id/permissions
 ```
 
+### Retail inventory and stock foundations
+
+```
+GET /inventory/products[?outletId=&status=&search=]
+GET /inventory/products/:id
+POST /inventory/products
+PATCH /inventory/products/:id
+DELETE /inventory/products/:id
+POST /inventory/products/:id/stock-adjustments
+GET /inventory/balances[?outletId=]
+GET /inventory/movements[?outletId=&productId=&from=&to=]
+```
+
+Products are tenant-owned and unique per organization by normalized SKU. Prices, tax rates and
+low-stock thresholds are server-controlled decimal values; balances are outlet-owned; movements are
+append-only and record the resulting balance. Stock adjustments are permission-gated with
+`inventory.manage`, and all reads use the tenant session context.
+
 ### Communication and automation
 
 ```

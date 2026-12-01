@@ -337,6 +337,7 @@ model User {
   expensesCreated       Expense[]
   journalsCreated       JournalEntry[]
   assignedConversations WhatsAppConversation[]
+  stockMovements        StockMovement[]
 
   @@map("users")
 }
@@ -547,6 +548,9 @@ model Organization {
   memberDevices                MemberDevice[]
   memberSupportRequests        MemberSupportRequest[]
   memberReferrals              MemberReferral[]
+  retailProducts               RetailProduct[]
+  inventoryBalances            InventoryBalance[]
+  stockMovements               StockMovement[]
 
   @@map("organizations")
 }
@@ -649,6 +653,8 @@ model Outlet {
   staffProfiles      StaffProfile[]
   trainerSessions    TrainerSession[]
   classSchedules     ClassSchedule[]
+  inventoryBalances  InventoryBalance[]
+  stockMovements     StockMovement[]
 
   @@unique([organizationId, code])
   @@unique([id, organizationId])
@@ -2885,4 +2891,102 @@ model MemberReferral {
   @@unique([id, organizationId])
   @@index([organizationId, memberId, createdAt], map: "member_referral_member_created_idx")
   @@map("member_referrals")
+}
+
+// ---------------------------------------------------------------------------
+// Retail inventory. Products are tenant-owned catalog entries; stock is held
+// per outlet. Stock movement rows are append-only and record the resulting
+// balance so a physical count can be reconstructed without trusting a mutable
+// total.
+// ---------------------------------------------------------------------------
+
+enum RetailProductStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum StockMovementType {
+  OPENING
+  PURCHASE
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  DAMAGE
+  SALE
+  RETURN
+}
+
+model RetailProduct {
+  id                String             @id @default(uuid()) @db.Uuid
+  organizationId    String             @db.Uuid
+  sku               String             @db.VarChar(64)
+  name              String             @db.VarChar(160)
+  description       String?            @db.Text
+  category          String?            @db.VarChar(80)
+  unitType          String             @default("PIECE") @db.VarChar(20)
+  hsnCode           String?            @db.VarChar(20)
+  salePrice         Decimal            @db.Decimal(14, 2)
+  costPrice         Decimal?           @db.Decimal(14, 2)
+  taxRate           Decimal            @default(0) @db.Decimal(7, 4)
+  status            RetailProductStatus @default(ACTIVE)
+  trackInventory    Boolean            @default(true)
+  lowStockThreshold Int                @default(0)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(6)
+  deletedAt         DateTime?          @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  balances     InventoryBalance[]
+  movements    StockMovement[]
+
+  @@unique([organizationId, sku], map: "retail_product_org_sku_key")
+  @@unique([id, organizationId], map: "retail_product_id_org_key")
+  @@index([organizationId, status, name], map: "retail_product_org_status_name_idx")
+  @@map("retail_products")
+}
+
+model InventoryBalance {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @db.Uuid
+  outletId         String   @db.Uuid
+  productId        String   @db.Uuid
+  quantityOnHand   Int      @default(0)
+  reservedQuantity Int      @default(0)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet       Outlet         @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product      RetailProduct  @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  movements    StockMovement[]
+
+  @@unique([organizationId, outletId, productId], map: "inventory_balance_outlet_product_key")
+  @@unique([id, organizationId], map: "inventory_balance_id_org_key")
+  @@index([organizationId, outletId], map: "inventory_balance_org_outlet_idx")
+  @@map("inventory_balances")
+}
+
+model StockMovement {
+  id            String            @id @default(uuid()) @db.Uuid
+  organizationId String           @db.Uuid
+  outletId      String            @db.Uuid
+  productId     String            @db.Uuid
+  balanceId     String            @db.Uuid
+  movementType  StockMovementType
+  quantityDelta Int
+  balanceAfter  Int
+  reason        String?           @db.VarChar(500)
+  referenceType String?           @db.VarChar(60)
+  referenceId   String?           @db.Uuid
+  actorId       String            @db.Uuid
+  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet       Outlet          @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product      RetailProduct   @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  balance      InventoryBalance @relation(fields: [balanceId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  actor        User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([id, organizationId], map: "stock_movement_id_org_key")
+  @@index([organizationId, outletId, productId, createdAt], map: "stock_movement_org_outlet_product_idx")
+  @@index([organizationId, referenceType, referenceId], map: "stock_movement_reference_idx")
+  @@map("stock_movements")
 }

@@ -122,6 +122,16 @@ location selection. It must be redesigned for GYMIT as:
 Do not copy the frontend cart first. Build the domain and integration tests
 before exposing POS screens.
 
+**Delivered foundation:** tenant-owned retail products with normalized SKU,
+server-controlled decimal price/tax fields and low-stock thresholds;
+outlet-owned inventory balances with reservation checks; append-only stock
+movements with actor and resulting balance; tenant RLS and composite FKs;
+authorized purge support for the immutable ledger; typed API client and Admin
+catalog/adjustment/history screen. The durable domain is in place before cart,
+payment and receipt screens are added. Next bounded increment: server-calculated
+order draft/checkout, payment allocation, invoice/receipt and refund/stock
+reversal.
+
 ## Recommended delivery order
 
 ### Release A: finish existing foundations

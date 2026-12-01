@@ -32,6 +32,7 @@ import { EmailModule } from './modules/email/email.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AutomationModule } from './modules/automation/automation.module';
 import { FitnessModule } from './modules/fitness/fitness.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { MemberPortalModule } from './modules/member-portal/member-portal.module';
 
 @Module({
@@ -69,6 +70,7 @@ import { MemberPortalModule } from './modules/member-portal/member-portal.module
     NotificationsModule,
     AutomationModule,
     FitnessModule,
+    InventoryModule,
     MemberPortalModule,
   ],
 })

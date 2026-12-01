@@ -158,6 +158,16 @@ export class OrganizationsService {
         paymentQrUrl: dto.paymentQrUrl,
       });
 
+      const contact = pickDefined({
+        address: dto.address,
+        city: dto.city,
+        stateCode: dto.addressStateCode,
+        postalCode: dto.postalCode,
+        email: dto.email,
+        website: dto.website,
+        whatsappNumber: dto.whatsappNumber,
+      });
+
       if (
         Object.keys(theme).length > 0 ||
         Object.keys(billing).length > 0 ||
@@ -173,6 +183,7 @@ export class OrganizationsService {
           ...(Object.keys(billing).length > 0 ? { billing: { ...prevBilling, ...billing } } : {}),
           ...(Object.keys(payment).length > 0 ? { payment: { ...prevPayment, ...payment } } : {}),
           ...(dto.invoicePrefix !== undefined ? { invoicePrefix: dto.invoicePrefix } : {}),
+          ...(Object.keys(contact).length > 0 ? { contact } : {}),
         };
         await tx.organizationSettings.upsert({
           where: { organizationId: id },

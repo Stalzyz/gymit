@@ -35,4 +35,11 @@ export class UpdateOrganizationDto {
   @IsOptional() @IsString() @MaxLength(20) ifscCode?: string;
   @IsOptional() @IsString() @MaxLength(120) upiId?: string;
   @IsOptional() @IsString() @MaxLength(500_000) @Matches(SAFE_IMAGE_SRC_REGEX) paymentQrUrl?: string;
+  @IsOptional() @IsString() @MaxLength(200) address?: string;
+  @IsOptional() @IsString() @MaxLength(100) city?: string;
+  @IsOptional() @IsString() @MaxLength(50) addressStateCode?: string;
+  @IsOptional() @IsString() @MaxLength(10) postalCode?: string;
+  @IsOptional() @IsString() @MaxLength(160) email?: string;
+  @IsOptional() @IsString() @MaxLength(200) website?: string;
+  @IsOptional() @IsString() @MaxLength(30) whatsappNumber?: string;
 }

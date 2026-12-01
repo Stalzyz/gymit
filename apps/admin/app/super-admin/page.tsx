@@ -87,6 +87,7 @@ const platformSections = [
   { section: 'invoices', label: 'Invoices' },
   { section: 'revenue', label: 'Revenue' },
   { section: 'audit-logs', label: 'Audit logs' },
+  { section: 'home', label: 'Home' },
 ];
 
 function PlatformSidebar({ selected }: { selected: string }) {
@@ -143,7 +144,7 @@ export default async function SuperAdminPage({
 }) {
   const params = await searchParams;
   const requestedSection = Array.isArray(params.section) ? params.section[0] : params.section;
-  const validSections = new Set(['overview', ...platformSections.map((item) => item.section)]);
+  const validSections = new Set(['overview', 'home', ...platformSections.map((item) => item.section)]);
   const selected = requestedSection && validSections.has(requestedSection) ? requestedSection : 'overview';
   const api = await platformApi();
   const [organizations, plans, coupons, subscriptions, invoices, revenue, auditLogs] =

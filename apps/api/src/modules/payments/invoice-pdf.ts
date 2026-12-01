@@ -20,7 +20,19 @@ export interface PdfInvoice {
   total: string;
   currency: string;
   issuedAt: string | null;
-  items: Array<{ description: string; quantity: string; unitPrice: string; taxRate: string; amount: string }>;
+  items: Array<{
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    taxRate: string;
+    amount: string;
+  }>;
+  organizationName: string | null;
+  organizationLogo: string | null;
+  organizationAddress: string | null;
+  organizationEmail: string | null;
+  organizationWebsite: string | null;
+  organizationWhatsApp: string | null;
 }
 
 const wrap = (text: string, width: number): string[] => {
@@ -46,6 +58,12 @@ export function renderInvoicePdf(invoice: PdfInvoice): Buffer {
   };
 
   push(`Invoice: ${invoice.invoiceNumber ?? 'DRAFT'}`);
+  push(`Organization: ${invoice.organizationName ?? '—'}`);
+  push(`Logo: ${invoice.organizationLogo ?? '—'}`);
+  push(`Address: ${invoice.organizationAddress ?? '—'}`);
+  push(`Email: ${invoice.organizationEmail ?? '—'}`);
+  push(`Website: ${invoice.organizationWebsite ?? '—'}`);
+  push(`WhatsApp: ${invoice.organizationWhatsApp ?? '—'}`);
   push(`Status: ${invoice.status}`);
   push(`Customer: ${invoice.customerName}`);
   push(`Issued: ${invoice.issuedAt ?? 'not issued'}`);
@@ -74,8 +92,9 @@ export function renderInvoicePdf(invoice: PdfInvoice): Buffer {
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
     '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
-    `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}endstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Type /Page /Kids [3 0 R] /Count 1 >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>`,
+    `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
   ];
 
   let pdf = '%PDF-1.4\n';

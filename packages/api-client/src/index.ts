@@ -87,6 +87,13 @@ import type {
   LeadSource,
   Payment,
   PaymentQuery,
+  PosOrderLineInput,
+  PosOrderLineView,
+  PosOrderSource,
+  PosOrderStatus,
+  PosOrderView,
+  CreatePosOrderInput,
+  UpdatePosOrderInput,
   IsoDateTime,
   LoginInput,
   Member,
@@ -914,6 +921,14 @@ export const createApiClient = (options: ApiClientOptions) => {
         post<StockAdjustmentResult>(`/api/v1/inventory/products/${productId}/stock-adjustments`, input),
       movements: (params: { outletId?: UUID; productId?: UUID; from?: string; to?: string } = {}) =>
         data<StockMovementView[]>(`/api/v1/inventory/movements${queryString(params)}`),
+    },
+
+    orders: {
+      create: (input: CreatePosOrderInput) =>
+        post<PosOrderView>('/api/v1/orders', input),
+      get: (id: UUID) => data<PosOrderView>(`/api/v1/orders/${id}`),
+      update: (id: UUID, input: UpdatePosOrderInput) =>
+        data<PosOrderView>(`/api/v1/orders/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
     },
 
     integrations: {

@@ -115,7 +115,10 @@ export class InvoicesService {
 
       const organization = await tx.organization.findFirst({
         where: { id: context.organizationId },
-        select: { stateCode: true },
+        select: { stateCode: true, logoUrl: true },
+      });
+      const organizationSettings = await tx.organizationSettings.findUnique({
+        where: { organizationId: context.organizationId },
       });
       let totals;
       try {
@@ -216,6 +219,9 @@ export class InvoicesService {
   async pdf(context: TenantContext, id: string): Promise<Buffer> {
     const invoice = await this.find(context, id);
     this.tenants.assertOutletAccess(context, invoice.outletId);
+    const organizationSettings = await withTenantTransaction(this.prisma, context, async (tx) =>
+      tx.organizationSettings.findUnique({ where: { organizationId: invoice.organizationId } })
+    );
     return renderInvoicePdf({
       invoiceNumber: invoice.invoiceNumber,
       status: invoice.status,
@@ -232,6 +238,12 @@ export class InvoicesService {
         taxRate: D(item.taxRate),
         amount: D(item.amount),
       })),
+      organizationName: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationName?.toString() ?? '',
+      organizationLogo: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationLogo?.toString() ?? '',
+      organizationAddress: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationAddress?.toString() ?? '',
+      organizationEmail: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationEmail?.toString() ?? '',
+      organizationWebsite: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationWebsite?.toString() ?? '',
+      organizationWhatsApp: (organizationSettings?.settingsJson as Record<string, unknown> | undefined)?.organizationWhatsApp?.toString() ?? '',
     });
   }
 

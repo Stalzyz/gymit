@@ -1531,6 +1531,65 @@ export interface StockAdjustmentResult {
   movement: StockMovementView;
 }
 
+export type PosOrderStatus = 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+
+export type PosOrderSource = 'POS' | 'MANUAL';
+
+export interface PosOrderLineInput {
+  productId?: UUID | null;
+  productSku?: string | null;
+  productName: string;
+  quantity: number;
+  unitPrice: string;
+  discountType?: string | null;
+  discountValue?: string;
+  taxRate?: string;
+  taxAmount?: string;
+  amount?: string;
+}
+
+export interface PosOrderView {
+  id: UUID;
+  organizationId: UUID;
+  outletId: UUID;
+  status: PosOrderStatus;
+  source: PosOrderSource;
+  currency: string;
+  customerName: string | null;
+  memberId: UUID | null;
+  subtotal: string;
+  tax: string;
+  discount: string;
+  grandTotal: string;
+  dueAmount: string;
+  idempotencyKey: string | null;
+  createdBy: UUID;
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+  completedAt: IsoDateTime | null;
+  cancelledAt: IsoDateTime | null;
+  items: PosOrderLineView[];
+}
+
+export interface PosOrderLineView extends PosOrderLineInput {
+  id: UUID;
+}
+
+export interface CreatePosOrderInput {
+  outletId: UUID;
+  source?: PosOrderSource;
+  customerName?: string | null;
+  memberId?: UUID | null;
+  idempotencyKey?: string | null;
+  lines: PosOrderLineInput[];
+}
+
+export interface UpdatePosOrderInput {
+  customerName?: string | null;
+  memberId?: UUID | null;
+  lines?: PosOrderLineInput[];
+}
+
 export interface CreateTrainerInput {
   organizationUserId: UUID;
   outletId: UUID;

@@ -290,10 +290,10 @@ enum NotificationStatus {
 // ---------------------------------------------------------------------------
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  name         String     @db.VarChar(120)
-  email        String     @unique @db.VarChar(254)
-  phone        String?    @unique @db.VarChar(20)
+  id                 String     @id @default(uuid()) @db.Uuid
+  name               String     @db.VarChar(120)
+  email              String     @unique @db.VarChar(254)
+  phone              String?    @unique @db.VarChar(20)
   passwordHash       String     @db.Text
   status             UserStatus @default(ACTIVE)
   /// Email OTP verification; registration provisions immediately but sign-in requires this.
@@ -310,45 +310,46 @@ model User {
   createdAt          DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime   @updatedAt @db.Timestamptz(6)
 
-  recoveryCodes         UserRecoveryCode[]
-  organizationUsers     OrganizationUser[]
-  outletAccess          UserOutletAccess[]
-  sentInvitations       Invitation[]
-  phase2Members         Member[]
-  memberNotes           MemberNote[]
-  membershipFreezes     MembershipFreeze[]
-  membershipHistory     MembershipHistory[]
-  attendanceRecords     AttendanceRecord[]
-  enquiriesCreated      Enquiry[]
-  leadAssignments       LeadAssignment[]
-  leadActivities        LeadActivity[]
-  followUpsAssigned     FollowUp[]
-  followUpsCreated      FollowUp[]             @relation("FollowUpCreatedBy")
-  tasksAssigned         Task[]
-  tasksCreated          Task[]                 @relation("TaskCreatedBy")
-  trialBookings         TrialBooking[]
-  trialBookingsCreated  TrialBooking[]         @relation("TrialBookingCreatedBy")
+  recoveryCodes                UserRecoveryCode[]
+  organizationUsers            OrganizationUser[]
+  outletAccess                 UserOutletAccess[]
+  sentInvitations              Invitation[]
+  phase2Members                Member[]
+  memberNotes                  MemberNote[]
+  membershipFreezes            MembershipFreeze[]
+  membershipHistory            MembershipHistory[]
+  attendanceRecords            AttendanceRecord[]
+  enquiriesCreated             Enquiry[]
+  leadAssignments              LeadAssignment[]
+  leadActivities               LeadActivity[]
+  followUpsAssigned            FollowUp[]
+  followUpsCreated             FollowUp[]                  @relation("FollowUpCreatedBy")
+  tasksAssigned                Task[]
+  tasksCreated                 Task[]                      @relation("TaskCreatedBy")
+  trialBookings                TrialBooking[]
+  trialBookingsCreated         TrialBooking[]              @relation("TrialBookingCreatedBy")
   reviewedHealthQuestionnaires MemberHealthQuestionnaire[]
-  invoicesCreated       Invoice[]
-  sentMemberInvitations MemberInvitation[]
-  paymentsCreated       Payment[]
-  refundsCreated        Refund[]
-  creditNotesCreated    CreditNote[]
-  expensesCreated       Expense[]
-  journalsCreated       JournalEntry[]
-  assignedConversations WhatsAppConversation[]
-  stockMovements        StockMovement[]
+  invoicesCreated              Invoice[]
+  sentMemberInvitations        MemberInvitation[]
+  paymentsCreated              Payment[]
+  refundsCreated               Refund[]
+  creditNotesCreated           CreditNote[]
+  expensesCreated              Expense[]
+  journalsCreated              JournalEntry[]
+  assignedConversations        WhatsAppConversation[]
+  stockMovements               StockMovement[]
+  createdOrders                PosOrder[]                  @relation("createdOrders")
 
   @@map("users")
 }
 
 /// Recovery codes for optional user MFA. Global identity data, not tenant-scoped.
 model UserRecoveryCode {
-  id       String    @id @default(uuid()) @db.Uuid
-  userId   String    @db.Uuid
-  codeHash String    @unique @db.VarChar(64)
-  usedAt   DateTime? @db.Timestamptz(6)
-  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  codeHash  String    @unique @db.VarChar(64)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -424,18 +425,18 @@ model SubscriptionPlan {
 
 /// Platform-owned promotion codes. Tenant roles have no access to this table.
 model Coupon {
-  id             String       @id @default(uuid()) @db.Uuid
-  code           String       @unique @db.VarChar(40)
-  description    String?      @db.VarChar(200)
-  percentOff     Int?
-  amountOff      Decimal?     @db.Decimal(14, 2)
-  appliesToPlanId String?     @db.Uuid
-  maxRedemptions Int?
-  redemptions    Int          @default(0)
-  status         CouponStatus @default(ACTIVE)
-  expiresAt      DateTime?    @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  id              String       @id @default(uuid()) @db.Uuid
+  code            String       @unique @db.VarChar(40)
+  description     String?      @db.VarChar(200)
+  percentOff      Int?
+  amountOff       Decimal?     @db.Decimal(14, 2)
+  appliesToPlanId String?      @db.Uuid
+  maxRedemptions  Int?
+  redemptions     Int          @default(0)
+  status          CouponStatus @default(ACTIVE)
+  expiresAt       DateTime?    @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(6)
 
   appliesToPlan SubscriptionPlan? @relation(fields: [appliesToPlanId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   subscriptions Subscription[]
@@ -449,19 +450,19 @@ model Coupon {
 // ---------------------------------------------------------------------------
 
 model Organization {
-  id        String             @id @default(uuid()) @db.Uuid
-  name      String             @db.VarChar(160)
-  slug      String             @unique @db.VarChar(100)
-  status    OrganizationStatus @default(TRIAL)
-  timezone  String             @default("Asia/Kolkata") @db.VarChar(64)
-  currency  String             @default("INR") @db.VarChar(3)
-  stateCode String?            @db.VarChar(10)
-  logoUrl   String?            @db.Text
+  id                 String             @id @default(uuid()) @db.Uuid
+  name               String             @db.VarChar(160)
+  slug               String             @unique @db.VarChar(100)
+  status             OrganizationStatus @default(TRIAL)
+  timezone           String             @default("Asia/Kolkata") @db.VarChar(64)
+  currency           String             @default("INR") @db.VarChar(3)
+  stateCode          String?            @db.VarChar(10)
+  logoUrl            String?            @db.Text
   /// Churn/retention lifecycle. Only platform staff can set these fields.
-  deletedAt         DateTime? @db.Timestamptz(6)
-  retentionExpiresAt DateTime? @db.Timestamptz(6)
-  createdAt DateTime           @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime           @updatedAt @db.Timestamptz(6)
+  deletedAt          DateTime?          @db.Timestamptz(6)
+  retentionExpiresAt DateTime?          @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
 
   organizationUsers            OrganizationUser[]
   settings                     OrganizationSettings?
@@ -472,6 +473,8 @@ model Organization {
   subscriptions                Subscription[]
   subscriptionInvoices         SubscriptionInvoice[]
   usageRecords                 UsageRecord[]
+  memberWorkouts               MemberWorkout[]
+  memberExercises              MemberExercise[]
   members                      Member[]
   memberTags                   MemberTag[]
   membershipPlans              MembershipPlan[]
@@ -551,6 +554,8 @@ model Organization {
   retailProducts               RetailProduct[]
   inventoryBalances            InventoryBalance[]
   stockMovements               StockMovement[]
+  posOrders                    PosOrder[]
+  posOrderItems                PosOrderItem[]
 
   @@map("organizations")
 }
@@ -655,6 +660,7 @@ model Outlet {
   classSchedules     ClassSchedule[]
   inventoryBalances  InventoryBalance[]
   stockMovements     StockMovement[]
+  posOrders          PosOrder[]
 
   @@unique([organizationId, code])
   @@unique([id, organizationId])
@@ -727,9 +733,9 @@ model Subscription {
   createdAt          DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt          DateTime           @updatedAt @db.Timestamptz(6)
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  plan         SubscriptionPlan @relation(fields: [planId], references: [id])
-  coupon       Coupon?          @relation(fields: [couponId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         SubscriptionPlan      @relation(fields: [planId], references: [id])
+  coupon       Coupon?               @relation(fields: [couponId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   invoices     SubscriptionInvoice[]
 
   @@index([organizationId, status])
@@ -740,27 +746,27 @@ model Subscription {
 /// Platform invoices are read-only to tenant roles; only the platform billing
 /// service and the signed renewal webhook write through the BYPASSRLS role.
 model SubscriptionInvoice {
-  id                   String                    @id @default(uuid()) @db.Uuid
-  organizationId       String                    @db.Uuid
-  subscriptionId       String                    @db.Uuid
-  invoiceNumber        String                    @db.VarChar(40)
-  status               SubscriptionInvoiceStatus @default(OPEN)
-  amount               Decimal                   @db.Decimal(14, 2)
-  taxAmount            Decimal                   @default(0) @db.Decimal(14, 2)
-  totalAmount          Decimal                   @db.Decimal(14, 2)
-  currency             String                    @default("INR") @db.VarChar(3)
-  periodStart          DateTime                  @db.Timestamptz(6)
-  periodEnd            DateTime                  @db.Timestamptz(6)
-  issuedAt             DateTime                  @default(now()) @db.Timestamptz(6)
-  paidAt               DateTime?                 @db.Timestamptz(6)
-  razorpayOrderId      String?                   @db.VarChar(120)
-  razorpayPaymentId    String?                   @db.VarChar(120)
-  failureReason        String?                   @db.Text
-  createdAt            DateTime                  @default(now()) @db.Timestamptz(6)
-  updatedAt            DateTime                  @updatedAt @db.Timestamptz(6)
+  id                String                    @id @default(uuid()) @db.Uuid
+  organizationId    String                    @db.Uuid
+  subscriptionId    String                    @db.Uuid
+  invoiceNumber     String                    @db.VarChar(40)
+  status            SubscriptionInvoiceStatus @default(OPEN)
+  amount            Decimal                   @db.Decimal(14, 2)
+  taxAmount         Decimal                   @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal                   @db.Decimal(14, 2)
+  currency          String                    @default("INR") @db.VarChar(3)
+  periodStart       DateTime                  @db.Timestamptz(6)
+  periodEnd         DateTime                  @db.Timestamptz(6)
+  issuedAt          DateTime                  @default(now()) @db.Timestamptz(6)
+  paidAt            DateTime?                 @db.Timestamptz(6)
+  razorpayOrderId   String?                   @db.VarChar(120)
+  razorpayPaymentId String?                   @db.VarChar(120)
+  failureReason     String?                   @db.Text
+  createdAt         DateTime                  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime                  @updatedAt @db.Timestamptz(6)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  organization  Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  subscription  Subscription          @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
   ledgerEntries PlatformLedgerEntry[]
 
   @@unique([organizationId, invoiceNumber])
@@ -789,14 +795,14 @@ model UsageRecord {
 
 /// Platform-only accounting. No tenant role has a grant on this table.
 model PlatformLedgerEntry {
-  id                   String                 @id @default(uuid()) @db.Uuid
-  organizationId       String                 @db.Uuid
-  subscriptionInvoiceId String?               @db.Uuid
-  entryType            PlatformLedgerEntryType
-  amount               Decimal                @db.Decimal(14, 2)
-  currency             String                 @default("INR") @db.VarChar(3)
-  reference            String                 @db.VarChar(120)
-  occurredAt           DateTime               @default(now()) @db.Timestamptz(6)
+  id                    String                  @id @default(uuid()) @db.Uuid
+  organizationId        String                  @db.Uuid
+  subscriptionInvoiceId String?                 @db.Uuid
+  entryType             PlatformLedgerEntryType
+  amount                Decimal                 @db.Decimal(14, 2)
+  currency              String                  @default("INR") @db.VarChar(3)
+  reference             String                  @db.VarChar(120)
+  occurredAt            DateTime                @default(now()) @db.Timestamptz(6)
 
   invoice SubscriptionInvoice? @relation(fields: [subscriptionInvoiceId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
@@ -822,28 +828,28 @@ model PlatformWebhookEvent {
 // ---------------------------------------------------------------------------
 
 model Member {
-  id             String       @id @default(uuid()) @db.Uuid
-  organizationId String       @db.Uuid
-  outletId       String?      @db.Uuid
-  userId         String?      @db.Uuid
-  memberCode     String       @db.VarChar(40)
-  name           String       @db.VarChar(160)
-  phone          String       @db.VarChar(20)
-  email          String?      @db.VarChar(254)
-  emailVerifiedAt    DateTime? @db.Timestamptz(6)
+  id                 String       @id @default(uuid()) @db.Uuid
+  organizationId     String       @db.Uuid
+  outletId           String?      @db.Uuid
+  userId             String?      @db.Uuid
+  memberCode         String       @db.VarChar(40)
+  name               String       @db.VarChar(160)
+  phone              String       @db.VarChar(20)
+  email              String?      @db.VarChar(254)
+  emailVerifiedAt    DateTime?    @db.Timestamptz(6)
   whatsappNumber     String?
-  whatsappVerifiedAt DateTime? @db.Timestamptz(6)
-  gender         String?      @db.VarChar(20)
-  dob            DateTime?    @db.Date
-  status         MemberStatus @default(ACTIVE)
-  joinedAt       DateTime     @default(dbgenerated("CURRENT_DATE")) @db.Date
-  deletedAt      DateTime?    @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @db.Timestamptz(6)
+  whatsappVerifiedAt DateTime?    @db.Timestamptz(6)
+  gender             String?      @db.VarChar(20)
+  dob                DateTime?    @db.Date
+  status             MemberStatus @default(ACTIVE)
+  joinedAt           DateTime     @default(dbgenerated("CURRENT_DATE")) @db.Date
+  deletedAt          DateTime?    @db.Timestamptz(6)
+  createdAt          DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime     @updatedAt @db.Timestamptz(6)
 
-  organization           Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  outlet                 Outlet?                   @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  user                   User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organization           Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet                 Outlet?                     @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  user                   User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
   profile                MemberProfile?
   documents              MemberDocument[]
   notes                  MemberNote[]
@@ -851,7 +857,7 @@ model Member {
   memberships            MemberMembership[]
   attendance             AttendanceRecord[]
   biometricMappings      BiometricMapping[]
-  convertedEnquiries     Enquiry[]                 @relation("ConvertedMember")
+  convertedEnquiries     Enquiry[]                   @relation("ConvertedMember")
   trialBookings          TrialBooking[]
   invoices               Invoice[]
   payments               Payment[]
@@ -870,8 +876,11 @@ model Member {
   portalDevices          MemberDevice[]
   supportRequests        MemberSupportRequest[]
   healthQuestionnaires   MemberHealthQuestionnaire[]
-  referralsMade          MemberReferral[]          @relation("ReferrerMember")
-  referralsConverted     MemberReferral[]          @relation("ConvertedMember")
+  referralsMade          MemberReferral[]            @relation("ReferrerMember")
+  referralsConverted     MemberReferral[]            @relation("ConvertedMember")
+  orders                 PosOrder[]
+  memberWorkouts         MemberWorkout[]
+  memberExercises        MemberExercise[]
 
   @@unique([organizationId, memberCode])
   @@unique([id, organizationId])
@@ -883,18 +892,18 @@ model Member {
 }
 
 model MemberHealthQuestionnaire {
-  id                 String    @id @default(uuid()) @db.Uuid
-  organizationId     String    @db.Uuid
-  memberId           String    @db.Uuid
-  version            Int       @default(1)
-  answers            Json
-  riskFlag           Boolean   @default(false)
-  consentedAt        DateTime  @db.Timestamptz(6)
-  submittedAt        DateTime  @default(now()) @db.Timestamptz(6)
-  reviewedAt         DateTime? @db.Timestamptz(6)
-  reviewedBy         String?   @db.Uuid
-  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  memberId       String    @db.Uuid
+  version        Int       @default(1)
+  answers        Json
+  riskFlag       Boolean   @default(false)
+  consentedAt    DateTime  @db.Timestamptz(6)
+  submittedAt    DateTime  @default(now()) @db.Timestamptz(6)
+  reviewedAt     DateTime? @db.Timestamptz(6)
+  reviewedBy     String?   @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
@@ -1393,6 +1402,7 @@ model Invoice {
   subtotal          Decimal       @db.Decimal(14, 2)
   tax               Decimal       @default(0) @db.Decimal(14, 2)
   total             Decimal       @db.Decimal(14, 2)
+  dueAmount         Decimal       @default(0) @db.Decimal(14, 2)
   taxBreakupJson    Json?
   currency          String        @default("INR") @db.VarChar(3)
   notes             String?       @db.Text
@@ -1443,6 +1453,7 @@ model InvoiceItem {
 model Payment {
   id               String        @id @default(uuid()) @db.Uuid
   organizationId   String        @db.Uuid
+  outletId         String?       @db.Uuid
   reference        String?       @db.VarChar(160)
   memberId         String?       @db.Uuid
   invoiceId        String?       @db.Uuid
@@ -2545,8 +2556,9 @@ model Exercise {
   createdAt      DateTime @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @db.Timestamptz(6)
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  planItems    WorkoutPlanItem[]
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  planItems       WorkoutPlanItem[]
+  memberExercises MemberExercise[]
 
   @@unique([organizationId, name], map: "fitness_exercise_org_name_key")
   @@unique([id, organizationId])
@@ -2726,9 +2738,9 @@ model ClassBooking {
   createdAt      DateTime           @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @db.Timestamptz(6)
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  schedule     ClassSchedule @relation(fields: [scheduleId, organizationId], references: [id, organizationId], onDelete: Cascade)
-  member       Member        @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedule     ClassSchedule  @relation(fields: [scheduleId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  member       Member         @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
   feedback     ClassFeedback?
 
   @@unique([organizationId, scheduleId, memberId], map: "class_booking_member_key")
@@ -2813,17 +2825,17 @@ enum MemberReferralStatus {
 }
 
 model MemberInvitation {
-  id              String                  @id @default(uuid()) @db.Uuid
-  organizationId  String                  @db.Uuid
-  memberId        String                  @db.Uuid
-  email           String                  @db.VarChar(254)
-  tokenHash       String                  @unique @db.VarChar(64)
-  status          MemberInvitationStatus  @default(PENDING)
-  invitedByUserId String                  @db.Uuid
-  expiresAt       DateTime                @db.Timestamptz(6)
-  acceptedAt      DateTime?               @db.Timestamptz(6)
-  createdAt       DateTime                @default(now()) @db.Timestamptz(6)
-  updatedAt       DateTime                @updatedAt @db.Timestamptz(6)
+  id              String                 @id @default(uuid()) @db.Uuid
+  organizationId  String                 @db.Uuid
+  memberId        String                 @db.Uuid
+  email           String                 @db.VarChar(254)
+  tokenHash       String                 @unique @db.VarChar(64)
+  status          MemberInvitationStatus @default(PENDING)
+  invitedByUserId String                 @db.Uuid
+  expiresAt       DateTime               @db.Timestamptz(6)
+  acceptedAt      DateTime?              @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime               @updatedAt @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
@@ -2916,27 +2928,28 @@ enum StockMovementType {
 }
 
 model RetailProduct {
-  id                String             @id @default(uuid()) @db.Uuid
-  organizationId    String             @db.Uuid
-  sku               String             @db.VarChar(64)
-  name              String             @db.VarChar(160)
-  description       String?            @db.Text
-  category          String?            @db.VarChar(80)
-  unitType          String             @default("PIECE") @db.VarChar(20)
-  hsnCode           String?            @db.VarChar(20)
-  salePrice         Decimal            @db.Decimal(14, 2)
-  costPrice         Decimal?           @db.Decimal(14, 2)
-  taxRate           Decimal            @default(0) @db.Decimal(7, 4)
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @db.Uuid
+  sku               String              @db.VarChar(64)
+  name              String              @db.VarChar(160)
+  description       String?             @db.Text
+  category          String?             @db.VarChar(80)
+  unitType          String              @default("PIECE") @db.VarChar(20)
+  hsnCode           String?             @db.VarChar(20)
+  salePrice         Decimal             @db.Decimal(14, 2)
+  costPrice         Decimal?            @db.Decimal(14, 2)
+  taxRate           Decimal             @default(0) @db.Decimal(7, 4)
   status            RetailProductStatus @default(ACTIVE)
-  trackInventory    Boolean            @default(true)
-  lowStockThreshold Int                @default(0)
-  createdAt         DateTime           @default(now()) @db.Timestamptz(6)
-  updatedAt         DateTime           @updatedAt @db.Timestamptz(6)
-  deletedAt         DateTime?          @db.Timestamptz(6)
+  trackInventory    Boolean             @default(true)
+  lowStockThreshold Int                 @default(0)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(6)
+  deletedAt         DateTime?           @db.Timestamptz(6)
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   balances     InventoryBalance[]
   movements    StockMovement[]
+  orders       PosOrderItem[]     @relation("orders")
 
   @@unique([organizationId, sku], map: "retail_product_org_sku_key")
   @@unique([id, organizationId], map: "retail_product_id_org_key")
@@ -2953,9 +2966,9 @@ model InventoryBalance {
   reservedQuantity Int      @default(0)
   updatedAt        DateTime @updatedAt @db.Timestamptz(6)
 
-  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  outlet       Outlet         @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  product      RetailProduct  @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet       Outlet          @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product      RetailProduct   @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
   movements    StockMovement[]
 
   @@unique([organizationId, outletId, productId], map: "inventory_balance_outlet_product_key")
@@ -2965,28 +2978,145 @@ model InventoryBalance {
 }
 
 model StockMovement {
-  id            String            @id @default(uuid()) @db.Uuid
-  organizationId String           @db.Uuid
-  outletId      String            @db.Uuid
-  productId     String            @db.Uuid
-  balanceId     String            @db.Uuid
-  movementType  StockMovementType
-  quantityDelta Int
-  balanceAfter  Int
-  reason        String?           @db.VarChar(500)
-  referenceType String?           @db.VarChar(60)
-  referenceId   String?           @db.Uuid
-  actorId       String            @db.Uuid
-  createdAt     DateTime          @default(now()) @db.Timestamptz(6)
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  outletId       String            @db.Uuid
+  productId      String            @db.Uuid
+  balanceId      String            @db.Uuid
+  movementType   StockMovementType
+  quantityDelta  Int
+  balanceAfter   Int
+  reason         String?           @db.VarChar(500)
+  referenceType  String?           @db.VarChar(60)
+  referenceId    String?           @db.Uuid
+  actorId        String            @db.Uuid
+  createdAt      DateTime          @default(now()) @db.Timestamptz(6)
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  outlet       Outlet          @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  product      RetailProduct   @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet       Outlet           @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  product      RetailProduct    @relation(fields: [productId, organizationId], references: [id, organizationId], onDelete: Restrict)
   balance      InventoryBalance @relation(fields: [balanceId, organizationId], references: [id, organizationId], onDelete: Restrict)
-  actor        User            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  actor        User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@unique([id, organizationId], map: "stock_movement_id_org_key")
   @@index([organizationId, outletId, productId, createdAt], map: "stock_movement_org_outlet_product_idx")
   @@index([organizationId, referenceType, referenceId], map: "stock_movement_reference_idx")
   @@map("stock_movements")
+}
+
+// ---------------------------------------------------------------------------
+// Retail POS orders. Drafts are tenant-scoped and persist calculated money;
+// checkout later converts a completed/paid order into the existing invoice and
+// payment domains without duplicating ledger behaviour.
+// ---------------------------------------------------------------------------
+
+enum PosOrderStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+}
+
+enum PosOrderSource {
+  POS
+  MANUAL
+}
+
+model PosOrder {
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  outletId       String         @db.Uuid
+  status         PosOrderStatus @default(DRAFT)
+  source         PosOrderSource @default(POS)
+  currency       String         @default("INR") @db.VarChar(3)
+  customerName   String?        @db.VarChar(160)
+  memberId       String?        @db.Uuid
+  idempotencyKey String?        @db.VarChar(160)
+  subtotal       Decimal        @default(0) @db.Decimal(14, 2)
+  tax            Decimal        @default(0) @db.Decimal(14, 2)
+  discount       Decimal        @default(0) @db.Decimal(14, 2)
+  grandTotal     Decimal        @default(0) @db.Decimal(14, 2)
+  dueAmount      Decimal        @default(0) @db.Decimal(14, 2)
+  createdBy      String         @db.Uuid
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+  completedAt    DateTime?      @db.Timestamptz(6)
+  cancelledAt    DateTime?      @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  outlet       Outlet         @relation(fields: [outletId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  member       Member?        @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  creator      User           @relation("createdOrders", fields: [createdBy], references: [id], onDelete: Restrict)
+  items        PosOrderItem[]
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, status, createdAt])
+  @@map("pos_orders")
+}
+
+model PosOrderItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  orderId        String   @db.Uuid
+  productId      String?  @db.Uuid
+  productSku     String?  @db.VarChar(64)
+  productName    String   @db.VarChar(160)
+  quantity       Int
+  unitPrice      Decimal  @db.Decimal(14, 2)
+  discountType   String?  @db.VarChar(20)
+  discountValue  Decimal  @default(0) @db.Decimal(14, 2)
+  taxRate        Decimal  @default(0) @db.Decimal(7, 4)
+  taxAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  amount         Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  order        PosOrder       @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  product      RetailProduct? @relation("orders", fields: [productId, organizationId], references: [id, organizationId], onDelete: SetNull, onUpdate: Cascade)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, orderId])
+  @@map("pos_order_items")
+}
+
+model MemberWorkout {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  memberId        String   @db.Uuid
+  title           String   @db.VarChar(160)
+  description     String?  @db.Text
+  workoutDate     DateTime @db.Timestamptz(6)
+  durationMinutes Int?
+  createdAt       DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(6)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member          Member           @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  memberExercises MemberExercise[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, memberId, workoutDate], map: "member_workout_member_time_idx")
+  @@map("member_workouts")
+}
+
+model MemberExercise {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  workoutId      String   @db.Uuid
+  memberId       String   @db.Uuid
+  exerciseId     String   @db.Uuid
+  sets           Int?
+  reps           Int?
+  weightKg       Decimal? @db.Decimal(8, 2)
+  notes          String?  @db.Text
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member        @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  workout      MemberWorkout @relation(fields: [workoutId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  exercise     Exercise      @relation(fields: [exerciseId, organizationId], references: [id, organizationId], onDelete: Restrict)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, workoutId, exerciseId], map: "member_exercise_workout_exercise_idx")
+  @@map("member_exercises")
 }

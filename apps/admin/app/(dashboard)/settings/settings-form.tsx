@@ -1,6 +1,7 @@
 'use client';
 
 import { createApiClient } from '@gym-saas/api-client';
+import type { EmailAccount } from '@gym-saas/types';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 
 const api = createApiClient({ baseUrl: '/api/tenant' });
@@ -46,7 +47,8 @@ export default function OrganizationSettingsForm({
     timezone: string;
     theme: Record<string, string>;
     billing: BillingSettings;
-    payment: PaymentSettings;
+  payment: PaymentSettings;
+  emailAccounts: EmailAccount[];
   };
 }) {
   const [form, setForm] = useState({
@@ -59,6 +61,15 @@ export default function OrganizationSettingsForm({
   const [theme, setTheme] = useState({ ...defaultTheme, ...organization.theme });
   const [billing, setBilling] = useState<BillingSettings>(organization.billing);
   const [payment, setPayment] = useState<PaymentSettings>(organization.payment);
+  const [emailAccounts, setEmailAccounts] = useState(organization.emailAccounts);
+  const [smtp, setSmtp] = useState({
+    senderEmail: organization.emailAccounts[0]?.senderEmail ?? '',
+    host: '',
+    port: '587',
+    username: '',
+    password: '',
+    secure: 'false',
+  });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -112,6 +123,44 @@ export default function OrganizationSettingsForm({
       setMessage('Organization branding, GST, and payment settings saved.');
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Unable to save organization settings.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function connectSmtp(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage('');
+    try {
+      const account = await api.integrations.email.connect({
+        senderEmail: smtp.senderEmail,
+        provider: 'SMTP',
+        secret: {
+          host: smtp.host,
+          port: smtp.port,
+          user: smtp.username,
+          password: smtp.password,
+          secure: smtp.secure,
+        },
+      });
+      setEmailAccounts((current) => [...current.filter((item) => item.id !== account.id), account]);
+      setSmtp((current) => ({ ...current, password: '' }));
+      setMessage('SMTP account connected. Use Test connection before sending member emails.');
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Unable to connect SMTP.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function testSmtp(id: string) {
+    setBusy(true);
+    try {
+      await api.integrations.email.test(id);
+      setMessage('SMTP connection test passed.');
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'SMTP test failed.');
     } finally {
       setBusy(false);
     }
@@ -365,6 +414,64 @@ export default function OrganizationSettingsForm({
             </div>
           ) : null}
         </div>
+      </div>
+
+      <div className="space-y-4 border-t border-white/10 pt-5">
+        <h3 className="text-lg font-medium">SMTP Email Delivery</h3>
+        <p className="text-sm text-slate-400">
+          SMTP credentials are encrypted by the API and are never returned to this page.
+        </p>
+        {emailAccounts.map((account) => (
+          <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-surface p-3 text-sm">
+            <span>{account.senderEmail} · {account.provider} · {account.status}</span>
+            <div className="flex gap-2">
+              <button type="button" className="button-ghost text-xs" disabled={busy} onClick={() => void testSmtp(account.id)}>
+                Test connection
+              </button>
+              <button
+                type="button"
+                className="text-xs text-rose-300"
+                disabled={busy}
+                onClick={() => void api.integrations.email.disconnect(account.id).then((next) => {
+                  setEmailAccounts((current) => current.map((item) => item.id === next.id ? next : item));
+                  setMessage('SMTP account disconnected.');
+                }).catch((cause) => setMessage(cause instanceof Error ? cause.message : 'Unable to disconnect SMTP.'))}
+              >
+                Disconnect
+              </button>
+            </div>
+          </div>
+        ))}
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={connectSmtp}>
+          {([
+            ['senderEmail', 'Sender email', 'email'],
+            ['host', 'SMTP host', 'text'],
+            ['port', 'Port', 'number'],
+            ['username', 'Username', 'text'],
+            ['password', 'Password', 'password'],
+          ] as const).map(([key, label, type]) => (
+            <label key={key} className="block text-sm text-slate-300">
+              {label}
+              <input
+                required
+                type={type}
+                className={input}
+                value={smtp[key]}
+                onChange={(event) => setSmtp({ ...smtp, [key]: event.target.value })}
+              />
+            </label>
+          ))}
+          <label className="block text-sm text-slate-300">
+            TLS mode
+            <select className={input} value={smtp.secure} onChange={(event) => setSmtp({ ...smtp, secure: event.target.value })}>
+              <option value="false">STARTTLS / upgrade</option>
+              <option value="true">Implicit TLS</option>
+            </select>
+          </label>
+          <div className="sm:col-span-2">
+            <button type="submit" className="button-ghost" disabled={busy}>Connect SMTP</button>
+          </div>
+        </form>
       </div>
 
       {/* Color Theme & Invoice Brand Preview */}

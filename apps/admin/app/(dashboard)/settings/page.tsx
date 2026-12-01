@@ -11,6 +11,7 @@ export default async function OrganizationSettingsPage() {
   if (!organization) redirect('/login');
   const api = await serverApi();
   const details = await api.organizations.get(organization.organizationId);
+  const emailAccounts = await api.integrations.email.list();
 
   const settingsJson = (details.settings?.settingsJson ?? {}) as {
     theme?: Record<string, string>;
@@ -52,6 +53,7 @@ export default async function OrganizationSettingsPage() {
             upiId: String(settingsJson.payment?.upiId ?? ''),
             paymentQrUrl: String(settingsJson.payment?.paymentQrUrl ?? ''),
           },
+          emailAccounts,
         }}
       />
     </section>

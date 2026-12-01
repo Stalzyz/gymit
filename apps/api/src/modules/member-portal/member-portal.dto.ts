@@ -5,6 +5,7 @@ import {
   IsEnum,
   IsInt,
   IsOptional,
+  IsObject,
   IsString,
   IsUUID,
   Length,
@@ -62,4 +63,8 @@ export class MemberRenewalDto {
 export class MemberPageQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
+}
+
+export class SubmitHealthQuestionnaireDto {
+  @IsObject() answers!: Record<string, unknown>;
 }

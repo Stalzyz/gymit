@@ -14,6 +14,8 @@ import type {
   AssignLeadInput,
   GoogleAuthStartInput,
   GoogleAuthStartResult,
+  HealthQuestionnaireView,
+  HealthQuestionnaireSubmission,
   AutomationExecutionView,
   AutomationGraph,
   AutomationLogView,
@@ -622,6 +624,8 @@ export const createApiClient = (options: ApiClientOptions) => {
         create: (id: UUID, fileKey: string, documentType: string) =>
           post<MemberDocument>(`/api/v1/members/${id}/documents`, { fileKey, documentType }),
       },
+      healthQuestionnaire: (id: UUID) =>
+        data<HealthQuestionnaireView>(`/api/v1/members/${id}/health-questionnaire`),
     },
 
     membershipPlans: {
@@ -1148,6 +1152,13 @@ export const createApiClient = (options: ApiClientOptions) => {
       workouts: () => data<PlanAssignmentView[]>('/api/v1/member/workouts'),
       diet: () => data<PlanAssignmentView[]>('/api/v1/member/diet'),
       progress: () => data<MemberMeasurementView[]>('/api/v1/member/progress'),
+      healthQuestionnaire: () =>
+        data<HealthQuestionnaireView>('/api/v1/member/health-questionnaire'),
+      submitHealthQuestionnaire: (answers: Record<string, unknown>) =>
+        post<HealthQuestionnaireSubmission>(
+          '/api/v1/member/health-questionnaire',
+          { answers },
+        ),
       classes: () => data<FitnessClassView[]>('/api/v1/member/classes'),
       bookClass: (scheduleId: UUID, idempotencyKey: string) =>
         postIdempotent<FitnessBookingView>(`/api/v1/member/classes/${scheduleId}/book`, {}, idempotencyKey),

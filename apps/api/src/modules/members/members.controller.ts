@@ -84,6 +84,12 @@ export class MembersController {
     return this.members.upsertProfile(requireTenant(request), id, dto);
   }
 
+  @Get(':id/health-questionnaire')
+  @RequirePermissions('members.view')
+  healthQuestionnaire(@Req() request: Request, @Param('id') id: string): Promise<unknown> {
+    return this.members.getHealthQuestionnaire(requireTenant(request), id);
+  }
+
   @Get(':id/notes')
   @RequirePermissions('members.view')
   listNotes(@Req() request: Request, @Param('id') id: string): Promise<unknown[]> {

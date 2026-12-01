@@ -176,3 +176,20 @@ valuable as a product reference: its settings grouping, member plan delivery,
 class feedback idea and POS workflow identify the next product improvements.
 The first implementation priority is operational completion of GYMIT settings
 and fitness workflows, followed by a new tenant-safe inventory/order domain.
+
+### First deep port completed
+
+The NitroFIT28 PAR-Q/questionnaire behavior has now been implemented as a
+GYMIT-native health-screening flow:
+
+- `MemberHealthQuestionnaire` is organization-scoped and protected by RLS.
+- The member portal exposes the current questionnaire and accepts submissions.
+- Required consent statements and allowed medical flags are validated on the
+  server; a medical selection creates a visible risk flag.
+- Staff can read the latest questionnaire through the tenant-scoped member API.
+- The submission is audit logged and the member PWA exposes a Health screening
+  tab.
+
+This port deliberately improves on the source behavior by versioning
+submissions, retaining history, preventing unknown fields, deriving identity
+from the session, and never trusting client-provided member IDs.

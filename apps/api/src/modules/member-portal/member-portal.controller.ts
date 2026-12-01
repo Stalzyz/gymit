@@ -25,6 +25,7 @@ import {
   MemberPageQueryDto,
   MemberRenewalDto,
   RegisterMemberDeviceDto,
+  SubmitHealthQuestionnaireDto,
   UpdateMemberProfileDto,
 } from './member-portal.dto';
 
@@ -122,6 +123,19 @@ export class MemberPortalController {
   @Get('progress')
   progress(@Req() request: Request): Promise<unknown> {
     return this.portal.progress(this.identity(request));
+  }
+
+  @Get('health-questionnaire')
+  healthQuestionnaire(@Req() request: Request): Promise<unknown> {
+    return this.portal.healthQuestionnaire(this.identity(request));
+  }
+
+  @Post('health-questionnaire')
+  submitHealthQuestionnaire(
+    @Req() request: Request,
+    @Body() dto: SubmitHealthQuestionnaireDto,
+  ): Promise<unknown> {
+    return this.portal.submitHealthQuestionnaire(this.identity(request), dto);
   }
 
   @Get('classes')

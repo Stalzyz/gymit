@@ -7,6 +7,7 @@ import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import type {
   ClassBookingView,
   FitnessClassView,
+  HealthQuestionnaireView,
   Invoice,
   MemberAttendanceEntry,
   MemberAuthSession,
@@ -25,7 +26,7 @@ import type {
 import { api, messageOf } from '@/lib/api';
 import { safeBrandTheme } from '@/lib/branding';
 
-type Tab = 'overview' | 'attendance' | 'payments' | 'fitness' | 'alerts' | 'support' | 'referrals' | 'devices';
+type Tab = 'overview' | 'attendance' | 'payments' | 'fitness' | 'health' | 'alerts' | 'support' | 'referrals' | 'devices';
 type Envelope<T> = { data: T[]; meta?: { total?: number } };
 
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -33,6 +34,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'attendance', label: 'Attendance' },
   { id: 'payments', label: 'Payments' },
   { id: 'fitness', label: 'Fitness' },
+  { id: 'health', label: 'Health screening' },
   { id: 'alerts', label: 'Alerts' },
   { id: 'support', label: 'Support' },
   { id: 'referrals', label: 'Referrals' },
@@ -603,6 +605,7 @@ function Dashboard({
         {tab === 'attendance' ? <AttendancePanel onError={setError} /> : null}
         {tab === 'payments' ? <PaymentsPanel onError={setError} /> : null}
         {tab === 'fitness' ? <FitnessPanel onError={setError} /> : null}
+        {tab === 'health' ? <HealthQuestionnairePanel onError={setError} /> : null}
         {tab === 'alerts' ? <AlertsPanel onError={setError} /> : null}
         {tab === 'support' ? <SupportPanel onError={setError} /> : null}
         {tab === 'referrals' ? <ReferralsPanel onError={setError} /> : null}
@@ -975,6 +978,124 @@ function FitnessPanel({ onError }: { onError: (message: string) => void }) {
         />
       </Panel>
     </>
+  );
+}
+
+function HealthQuestionnairePanel({ onError }: { onError: (message: string) => void }) {
+  const [questionnaire, setQuestionnaire] = useState<HealthQuestionnaireView | null>(null);
+  const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    void api.member
+      .healthQuestionnaire()
+      .then((result) => {
+        setQuestionnaire(result);
+        setAnswers(result.submission?.answers ?? {});
+      })
+      .catch((cause: unknown) => onError(messageOf(cause)));
+  }, [onError]);
+
+  const setAnswer = (key: string, value: unknown) =>
+    setAnswers((current) => ({ ...current, [key]: value }));
+
+  const toggleMedicalFlag = (value: string, checked: boolean) => {
+    const current = Array.isArray(answers.medical_flags)
+      ? answers.medical_flags.filter((item): item is string => typeof item === 'string')
+      : [];
+    setAnswer('medical_flags', checked
+      ? Array.from(new Set([...current, value]))
+      : current.filter((item) => item !== value));
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setNotice('');
+    try {
+      const result = await api.member.submitHealthQuestionnaire(answers);
+      setQuestionnaire((current) => current ? { ...current, submission: result } : current);
+      setNotice(result.riskFlag
+        ? 'Submitted. Please speak with a qualified health professional before exercising.'
+        : 'Health screening submitted successfully.');
+    } catch (cause) {
+      onError(messageOf(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!questionnaire) return <Panel title="Health screening"><p className="text-sm text-slate-400">Loading questionnaire…</p></Panel>;
+
+  return (
+    <Panel title="Health screening">
+      <p className="text-sm text-slate-400">
+        Complete this screening before starting or changing your exercise programme. It is private
+        to you and authorized gym staff.
+      </p>
+      {questionnaire.submission ? (
+        <p className={`mt-3 rounded-lg p-3 text-sm ${
+          questionnaire.submission.riskFlag
+            ? 'bg-amber-400/10 text-amber-200'
+            : 'bg-emerald-400/10 text-emerald-200'
+        }`}>
+          Last submitted {shortDate(questionnaire.submission.submittedAt)}
+          {questionnaire.submission.riskFlag ? ' · health concerns were selected' : ''}
+        </p>
+      ) : null}
+      {notice ? <p className="mt-3 text-sm text-emerald-300">{notice}</p> : null}
+      <form className="mt-4 space-y-4" onSubmit={submit}>
+        {questionnaire.fields.map((field) => {
+          if (field.type === 'multi-select') {
+            return (
+              <fieldset key={field.key} className="space-y-2">
+                <legend className="text-sm font-medium text-slate-200">{field.label}</legend>
+                <p className="text-xs text-slate-500">Select any that apply.</p>
+                {field.options?.map((option) => (
+                  <label key={option.value} className="flex gap-2 text-sm text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={Array.isArray(answers.medical_flags) && answers.medical_flags.includes(option.value)}
+                      onChange={(event) => toggleMedicalFlag(option.value, event.target.checked)}
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
+            );
+          }
+          if (field.type === 'checkbox') {
+            return (
+              <label key={field.key} className="flex gap-2 text-sm text-slate-300">
+                <input
+                  required={field.required}
+                  type="checkbox"
+                  checked={answers[field.key] === true}
+                  onChange={(event) => setAnswer(field.key, event.target.checked)}
+                />
+                {field.label}
+              </label>
+            );
+          }
+          return (
+            <label key={field.key} className="block text-sm text-slate-300">
+              {field.label}
+              <input
+                required={field.required}
+                type={field.type === 'phone' ? 'tel' : 'text'}
+                value={typeof answers[field.key] === 'string' ? answers[field.key] as string : ''}
+                onChange={(event) => setAnswer(field.key, event.target.value)}
+                className="input mt-1"
+              />
+            </label>
+          );
+        })}
+        <button className="button-primary" type="submit" disabled={saving}>
+          {saving ? 'Submitting…' : 'Submit health screening'}
+        </button>
+      </form>
+    </Panel>
   );
 }
 

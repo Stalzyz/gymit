@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import type {
   MemberAuthIdentity,
 } from '../../platform/access-control/request.types';
@@ -33,7 +34,13 @@ import type {
   MemberRenewalDto,
   RegisterMemberDeviceDto,
   UpdateMemberProfileDto,
+  SubmitHealthQuestionnaireDto,
 } from './member-portal.dto';
+import {
+  HEALTH_QUESTIONNAIRE_FIELDS,
+  HEALTH_QUESTIONNAIRE_VERSION,
+  validateHealthQuestionnaireAnswers,
+} from './health-questionnaire';
 
 const notFound = (): NotFoundException =>
   new NotFoundException({ code: 'MEMBER_RESOURCE_NOT_FOUND', message: 'Resource not found' });
@@ -188,6 +195,78 @@ export class MemberPortalService {
     );
     if (!organization) throw notFound();
     return mapProfile(updated, organization);
+  }
+
+  async healthQuestionnaire(identity: MemberAuthIdentity): Promise<unknown> {
+    const { context, member } = await this.ownMember(identity);
+    const submission = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.memberHealthQuestionnaire.findFirst({
+        where: { organizationId: context.organizationId, memberId: member.id },
+        orderBy: { submittedAt: 'desc' },
+        select: {
+          id: true,
+          version: true,
+          answers: true,
+          riskFlag: true,
+          consentedAt: true,
+          submittedAt: true,
+        },
+      }),
+    );
+    return {
+      version: HEALTH_QUESTIONNAIRE_VERSION,
+      fields: HEALTH_QUESTIONNAIRE_FIELDS,
+      submission: submission
+        ? {
+            ...submission,
+            consentedAt: submission.consentedAt.toISOString(),
+            submittedAt: submission.submittedAt.toISOString(),
+          }
+        : null,
+    };
+  }
+
+  async submitHealthQuestionnaire(
+    identity: MemberAuthIdentity,
+    dto: SubmitHealthQuestionnaireDto,
+  ): Promise<unknown> {
+    const { context, member } = await this.ownMember(identity);
+    const validated = validateHealthQuestionnaireAnswers(dto.answers);
+    const submission = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.memberHealthQuestionnaire.create({
+        data: {
+          id: randomUUID(),
+          organizationId: context.organizationId,
+          memberId: member.id,
+          version: HEALTH_QUESTIONNAIRE_VERSION,
+          answers: validated.answers as Prisma.InputJsonObject,
+          riskFlag: validated.riskFlag,
+          consentedAt: new Date(),
+        },
+        select: {
+          id: true,
+          version: true,
+          answers: true,
+          riskFlag: true,
+          consentedAt: true,
+          submittedAt: true,
+        },
+      }),
+    );
+    await this.audit.write({
+      organizationId: context.organizationId,
+      actorType: 'USER',
+      actorId: identity.userId,
+      action: 'member.health_questionnaire_submitted',
+      targetType: 'member_health_questionnaire',
+      targetId: submission.id,
+      requestId: context.requestId,
+    });
+    return {
+      ...submission,
+      consentedAt: submission.consentedAt.toISOString(),
+      submittedAt: submission.submittedAt.toISOString(),
+    };
   }
 
   async card(identity: MemberAuthIdentity): Promise<unknown> {

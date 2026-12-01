@@ -1561,6 +1561,31 @@ export interface MemberPortalProfile {
   } | null;
 }
 
+export interface HealthQuestionnaireField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  options?: Array<{ value: string; label: string }>;
+}
+
+export interface HealthQuestionnaireSubmission {
+  id: UUID;
+  version: number;
+  answers: Record<string, unknown>;
+  riskFlag: boolean;
+  consentedAt: IsoDateTime;
+  submittedAt: IsoDateTime;
+  reviewedAt?: IsoDateTime | null;
+  reviewedBy?: UUID | null;
+}
+
+export interface HealthQuestionnaireView {
+  version: number;
+  fields: HealthQuestionnaireField[];
+  submission: HealthQuestionnaireSubmission | null;
+}
+
 export interface MemberQrToken {
   token: string;
   expiresAt: IsoDateTime;

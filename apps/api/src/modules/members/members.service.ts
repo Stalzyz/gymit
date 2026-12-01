@@ -10,6 +10,10 @@ import type { TenantContext } from '@gym-saas/types';
 import { AuditService } from '../../platform/audit/audit.service';
 import { PrismaService } from '../../platform/database/prisma.service';
 import { withTenantTransaction } from '../../platform/database/tenant-transaction';
+import {
+  HEALTH_QUESTIONNAIRE_FIELDS,
+  HEALTH_QUESTIONNAIRE_VERSION,
+} from '../member-portal/health-questionnaire';
 import { TenantContextService } from '../../platform/tenant/tenant-context.service';
 import type {
   AssignMemberTagDto,
@@ -384,6 +388,39 @@ export class MembersService {
         orderBy: { createdAt: 'desc' },
       }),
     );
+  }
+
+  async getHealthQuestionnaire(context: TenantContext, id: string): Promise<unknown> {
+    await this.findMember(context, id);
+    const submission = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.memberHealthQuestionnaire.findFirst({
+        where: { organizationId: context.organizationId, memberId: id },
+        orderBy: { submittedAt: 'desc' },
+        select: {
+          id: true,
+          memberId: true,
+          version: true,
+          answers: true,
+          riskFlag: true,
+          consentedAt: true,
+          submittedAt: true,
+          reviewedAt: true,
+          reviewedBy: true,
+        },
+      }),
+    );
+    return {
+      version: HEALTH_QUESTIONNAIRE_VERSION,
+      fields: HEALTH_QUESTIONNAIRE_FIELDS,
+      submission: submission
+        ? {
+            ...submission,
+            consentedAt: submission.consentedAt.toISOString(),
+            submittedAt: submission.submittedAt.toISOString(),
+            reviewedAt: submission.reviewedAt?.toISOString() ?? null,
+          }
+        : null,
+    };
   }
 
   private resolveNewMemberOutlet(context: TenantContext, requested?: string): string | undefined {

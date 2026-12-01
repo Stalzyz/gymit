@@ -328,6 +328,7 @@ model User {
   tasksCreated          Task[]                 @relation("TaskCreatedBy")
   trialBookings         TrialBooking[]
   trialBookingsCreated  TrialBooking[]         @relation("TrialBookingCreatedBy")
+  reviewedHealthQuestionnaires MemberHealthQuestionnaire[]
   invoicesCreated       Invoice[]
   sentMemberInvitations MemberInvitation[]
   paymentsCreated       Payment[]
@@ -479,6 +480,7 @@ model Organization {
   attendanceSettings           AttendanceSetting[]
   leadSources                  LeadSource[]
   enquiries                    Enquiry[]
+  healthQuestionnaires         MemberHealthQuestionnaire[]
   leadAssignments              LeadAssignment[]
   leadActivities               LeadActivity[]
   followUps                    FollowUp[]
@@ -859,6 +861,7 @@ model Member {
   portalInvitations      MemberInvitation[]
   portalDevices          MemberDevice[]
   supportRequests        MemberSupportRequest[]
+  healthQuestionnaires   MemberHealthQuestionnaire[]
   referralsMade          MemberReferral[]          @relation("ReferrerMember")
   referralsConverted     MemberReferral[]          @relation("ConvertedMember")
 
@@ -869,6 +872,30 @@ model Member {
   @@index([organizationId, status])
   @@index([organizationId, outletId])
   @@map("members")
+}
+
+model MemberHealthQuestionnaire {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @db.Uuid
+  memberId           String    @db.Uuid
+  version            Int       @default(1)
+  answers            Json
+  riskFlag           Boolean   @default(false)
+  consentedAt        DateTime  @db.Timestamptz(6)
+  submittedAt        DateTime  @default(now()) @db.Timestamptz(6)
+  reviewedAt         DateTime? @db.Timestamptz(6)
+  reviewedBy         String?   @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  reviewer     User?        @relation(fields: [reviewedBy], references: [id], onDelete: Restrict)
+
+  @@unique([id, organizationId])
+  @@index([organizationId, memberId, submittedAt], map: "member_health_questionnaire_member_idx")
+  @@index([organizationId, riskFlag, submittedAt], map: "member_health_questionnaire_risk_idx")
+  @@map("member_health_questionnaires")
 }
 
 model MemberProfile {

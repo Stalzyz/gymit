@@ -542,6 +542,7 @@ model Organization {
   classSchedules               ClassSchedule[]
   classBookings                ClassBooking[]
   classWaitlists               ClassWaitlist[]
+  classFeedback                ClassFeedback[]
   memberInvitations            MemberInvitation[]
   memberDevices                MemberDevice[]
   memberSupportRequests        MemberSupportRequest[]
@@ -858,6 +859,7 @@ model Member {
   measurements           MemberMeasurement[]
   classBookings          ClassBooking[]
   classWaitlists         ClassWaitlist[]
+  classFeedback          ClassFeedback[]
   portalInvitations      MemberInvitation[]
   portalDevices          MemberDevice[]
   supportRequests        MemberSupportRequest[]
@@ -2405,6 +2407,11 @@ enum ClassBookingStatus {
   ATTENDED
 }
 
+enum ClassFeedbackStatus {
+  PUBLISHED
+  HIDDEN
+}
+
 enum WaitlistStatus {
   ACTIVE
   PROMOTED
@@ -2696,6 +2703,7 @@ model ClassSchedule {
   trainer      Trainer?        @relation(fields: [trainerId, organizationId], references: [id, organizationId], onDelete: Restrict)
   bookings     ClassBooking[]
   waitlists    ClassWaitlist[]
+  feedbacks    ClassFeedback[]
 
   @@unique([id, organizationId])
   @@index([organizationId, startAt, status], map: "class_schedule_org_time_idx")
@@ -2715,11 +2723,35 @@ model ClassBooking {
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   schedule     ClassSchedule @relation(fields: [scheduleId, organizationId], references: [id, organizationId], onDelete: Cascade)
   member       Member        @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  feedback     ClassFeedback?
 
   @@unique([organizationId, scheduleId, memberId], map: "class_booking_member_key")
   @@unique([id, organizationId])
   @@index([organizationId, scheduleId, status], map: "class_booking_schedule_status_idx")
   @@map("class_bookings")
+}
+
+model ClassFeedback {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  scheduleId     String              @db.Uuid
+  bookingId      String              @db.Uuid
+  memberId       String              @db.Uuid
+  rating         Int
+  comment        String?             @db.Text
+  status         ClassFeedbackStatus @default(PUBLISHED)
+  createdAt      DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedule     ClassSchedule @relation(fields: [scheduleId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  booking      ClassBooking  @relation(fields: [bookingId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  member       Member        @relation(fields: [memberId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([bookingId, organizationId], map: "class_feedback_booking_key")
+  @@unique([id, organizationId])
+  @@index([organizationId, scheduleId, status, createdAt], map: "class_feedback_schedule_idx")
+  @@map("class_feedback")
 }
 
 model ClassWaitlist {

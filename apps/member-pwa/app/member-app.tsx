@@ -919,6 +919,10 @@ function FitnessPanel({ onError }: { onError: (message: string) => void }) {
   const [progress, setProgress] = useState<MemberMeasurementView[]>([]);
   const [classes, setClasses] = useState<FitnessClassView[]>([]);
   const [booking, setBooking] = useState('');
+  const [feedbackClass, setFeedbackClass] = useState<FitnessClassView | null>(null);
+  const [feedbackRating, setFeedbackRating] = useState('5');
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackNotice, setFeedbackNotice] = useState('');
 
   useEffect(() => {
     void Promise.all([api.member.workouts(), api.member.diet(), api.member.progress(), api.member.classes()])
@@ -935,6 +939,22 @@ function FitnessPanel({ onError }: { onError: (message: string) => void }) {
     try {
       const result: ClassBookingView = await api.member.bookClass(scheduleId, crypto.randomUUID());
       setBooking(`${result.status === 'WAITLISTED' ? 'Waitlisted' : 'Booked'} · ${result.id}`);
+    } catch (cause) {
+      onError(messageOf(cause));
+    }
+  };
+
+  const submitFeedback = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!feedbackClass) return;
+    try {
+      await api.member.submitClassFeedback(feedbackClass.id, {
+        rating: Number(feedbackRating),
+        comment: feedbackComment,
+      });
+      setFeedbackNotice('Thank you. Your class feedback was submitted.');
+      setFeedbackClass(null);
+      setFeedbackComment('');
     } catch (cause) {
       onError(messageOf(cause));
     }
@@ -973,10 +993,40 @@ function FitnessPanel({ onError }: { onError: (message: string) => void }) {
               <button className="button-ghost text-xs" type="button" onClick={() => void book(row.id)}>
                 Book
               </button>
+              {new Date(row.endAt) < new Date() ? (
+                <button
+                  className="button-ghost text-xs"
+                  type="button"
+                  onClick={() => setFeedbackClass(row)}
+                >
+                  Review
+                </button>
+              ) : null}
             </div>
           )}
         />
       </Panel>
+      {feedbackNotice ? <p className="text-sm text-emerald-300">{feedbackNotice}</p> : null}
+      {feedbackClass ? (
+        <Panel title={`Review ${feedbackClass.title}`}>
+          <form className="space-y-3" onSubmit={submitFeedback}>
+            <label className="block text-sm text-slate-300">
+              Rating
+              <select className="input mt-1" value={feedbackRating} onChange={(event) => setFeedbackRating(event.target.value)}>
+                {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} / 5</option>)}
+              </select>
+            </label>
+            <label className="block text-sm text-slate-300">
+              Comment (optional)
+              <textarea className="input mt-1 min-h-24" maxLength={2000} value={feedbackComment} onChange={(event) => setFeedbackComment(event.target.value)} />
+            </label>
+            <div className="flex gap-2">
+              <button className="button-primary" type="submit">Submit review</button>
+              <button className="button-ghost" type="button" onClick={() => setFeedbackClass(null)}>Cancel</button>
+            </div>
+          </form>
+        </Panel>
+      ) : null}
     </>
   );
 }

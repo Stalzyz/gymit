@@ -26,6 +26,7 @@ import {
   MemberRenewalDto,
   RegisterMemberDeviceDto,
   SubmitHealthQuestionnaireDto,
+  SubmitClassFeedbackDto,
   UpdateMemberProfileDto,
 } from './member-portal.dto';
 
@@ -149,6 +150,15 @@ export class MemberPortalController {
     @Param('id') id: string,
   ): Promise<unknown> {
     return this.portal.bookClass(this.identity(request), id, idempotencyKey(request));
+  }
+
+  @Post('classes/:id/feedback')
+  submitClassFeedback(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() dto: SubmitClassFeedbackDto,
+  ): Promise<unknown> {
+    return this.portal.submitClassFeedback(this.identity(request), id, dto);
   }
 
   @Get('notifications')

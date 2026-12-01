@@ -1424,6 +1424,19 @@ export interface ClassBookingView {
   waitlistPosition: number | null;
 }
 
+export interface ClassFeedbackView {
+  id: UUID;
+  organizationId: UUID;
+  scheduleId: UUID;
+  bookingId: UUID;
+  memberId: UUID;
+  rating: number;
+  comment: string | null;
+  status: 'PUBLISHED' | 'HIDDEN';
+  createdAt: IsoDateTime;
+  updatedAt: IsoDateTime;
+}
+
 export interface CreateTrainerInput {
   organizationUserId: UUID;
   outletId: UUID;

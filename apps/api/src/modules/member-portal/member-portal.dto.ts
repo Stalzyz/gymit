@@ -65,6 +65,11 @@ export class MemberPageQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }
 
+export class SubmitClassFeedbackDto {
+  @IsInt() @Min(1) @Max(5) rating!: number;
+  @IsOptional() @IsString() @Length(0, 2000) comment?: string;
+}
+
 export class SubmitHealthQuestionnaireDto {
   @IsObject() answers!: Record<string, unknown>;
 }

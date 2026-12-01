@@ -35,6 +35,7 @@ import type {
   RegisterMemberDeviceDto,
   UpdateMemberProfileDto,
   SubmitHealthQuestionnaireDto,
+  SubmitClassFeedbackDto,
 } from './member-portal.dto';
 import {
   HEALTH_QUESTIONNAIRE_FIELDS,
@@ -468,6 +469,57 @@ export class MemberPortalService {
   ): Promise<unknown> {
     const context = await this.context(identity);
     return this.fitness.bookClass(context, scheduleId, { memberId: identity.memberId }, idempotencyKey);
+  }
+
+  async submitClassFeedback(
+    identity: MemberAuthIdentity,
+    scheduleId: string,
+    dto: SubmitClassFeedbackDto,
+  ): Promise<unknown> {
+    const context = await this.context(identity);
+    const feedback = await withTenantTransaction(this.prisma, context, async (tx) => {
+      const booking = await tx.classBooking.findFirst({
+        where: {
+          organizationId: context.organizationId,
+          scheduleId,
+          memberId: identity.memberId,
+          status: { in: ['BOOKED', 'ATTENDED'] },
+        },
+        include: { schedule: true, feedback: true },
+      });
+      if (!booking || booking.schedule.endAt > new Date()) throw notFound();
+      if (booking.feedback) {
+        throw new ConflictException({
+          code: 'CLASS_FEEDBACK_ALREADY_SUBMITTED',
+          message: 'Feedback was already submitted for this class',
+        });
+      }
+      return tx.classFeedback.create({
+        data: {
+          id: randomUUID(),
+          organizationId: context.organizationId,
+          scheduleId,
+          bookingId: booking.id,
+          memberId: identity.memberId,
+          rating: dto.rating,
+          comment: dto.comment?.trim() || null,
+        },
+      });
+    });
+    await this.audit.write({
+      organizationId: context.organizationId,
+      actorType: 'USER',
+      actorId: identity.userId,
+      action: 'class.feedback_submitted',
+      targetType: 'class_feedback',
+      targetId: feedback.id,
+      requestId: context.requestId,
+    });
+    return {
+      ...feedback,
+      createdAt: feedback.createdAt.toISOString(),
+      updatedAt: feedback.updatedAt.toISOString(),
+    };
   }
 
   async notifications(

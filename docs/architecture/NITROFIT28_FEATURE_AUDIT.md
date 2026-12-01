@@ -193,3 +193,11 @@ GYMIT-native health-screening flow:
 This port deliberately improves on the source behavior by versioning
 submissions, retaining history, preventing unknown fields, deriving identity
 from the session, and never trusting client-provided member IDs.
+
+The NitroFIT28 class-feedback behavior has also been ported:
+
+- Feedback is linked to a real tenant booking and schedule.
+- Members can submit one 1–5 rating after the scheduled class ends.
+- Duplicate reviews are rejected server-side.
+- Comments are length-limited and ratings are database-constrained.
+- The member PWA exposes post-class reviews without exposing member selectors.

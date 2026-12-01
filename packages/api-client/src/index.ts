@@ -26,6 +26,7 @@ import type {
   AutomationWorkflowView,
   AssignPlanInput,
   ClassBookingView,
+  ClassFeedbackView,
   CompleteFollowUpInput,
   ConvertEnquiryInput,
   CreateAttendanceDeviceInput,
@@ -1162,6 +1163,8 @@ export const createApiClient = (options: ApiClientOptions) => {
       classes: () => data<FitnessClassView[]>('/api/v1/member/classes'),
       bookClass: (scheduleId: UUID, idempotencyKey: string) =>
         postIdempotent<FitnessBookingView>(`/api/v1/member/classes/${scheduleId}/book`, {}, idempotencyKey),
+      submitClassFeedback: (scheduleId: UUID, input: { rating: number; comment?: string }) =>
+        post<ClassFeedbackView>(`/api/v1/member/classes/${scheduleId}/feedback`, input),
       notifications: (params: { page?: number; limit?: number } = {}) =>
         paged<MemberNotificationView>(`/api/v1/member/notifications${queryString(params)}`),
       devices: () => data<MemberDeviceView[]>('/api/v1/member/devices'),

@@ -251,8 +251,13 @@ usage-limit metadata per route; `PAST_DUE` in grace keeps writes enabled and emi
 Renewal webhooks are verified
 (HMAC), deduplicated by event id and amount-checked before they write platform accounting, which
 shares no rows with gym finance. Gym owner/staff MFA is optional; `SUPER_ADMIN` platform MFA is
-mandatory and denials are audited. Final Phase 8 integration/smoke verification is still in
-progress.
+mandatory and denials are audited. Phase 8 integration, tenant-isolation and production-readiness
+verification are complete.
+
+Phase 9 adds the tenant retail domain: `retail_products`, `inventory_balances` and append-only
+`stock_movements` are organisation-scoped with composite foreign keys, fail-closed RLS, server
+controlled pricing/tax fields and an audited stock-adjustment ledger. The next delivery increment is
+the server-calculated POS order draft/checkout on top of that domain.
 
 ---
 

@@ -12,6 +12,7 @@ export const PERMISSIONS = [
   'trainers.view', 'trainers.manage', 'fitness.view', 'fitness.manage',
   'classes.view', 'classes.manage',
   'inventory.view', 'inventory.manage',
+  'order.view', 'order.create', 'order.complete',
   'whatsapp.manage', 'email.manage', 'notifications.view',
   'automation.view', 'automation.manage',
   'reports.view', 'reports.export',
@@ -39,7 +40,7 @@ export const SYSTEM_ROLES = {
       'members.update', 'memberships.view', 'memberships.manage', 'attendance.view',
       'attendance.checkin', 'attendance.checkout', 'payments.view', 'payments.create',
       'enquiries.view', 'enquiries.manage', 'classes.view',
-      'inventory.view', 'inventory.manage'],
+      'inventory.view', 'inventory.manage', 'order.view', 'order.create', 'order.complete'],
   },
   SALES_EXECUTIVE: {
     name: 'Sales Executive',
@@ -55,7 +56,7 @@ export const SYSTEM_ROLES = {
     name: 'Accountant',
     permissions: ['organizations.view', 'payments.view', 'payments.export', 'finance.view',
       'finance.export', 'expenses.manage', 'reports.view', 'reports.export',
-      'inventory.view'],
+      'inventory.view', 'order.view'],
   },
   MEMBER: {
     name: 'Member',

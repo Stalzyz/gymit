@@ -1,15 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Patch,
-  Post,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { RequirePermissions } from '../../platform/access-control/access-control.decorators';
 import { requireTenant } from '../../platform/tenant/tenant-context.service';
@@ -48,7 +37,7 @@ export class OrdersController {
   @RequirePermissions('order.view')
   list(@Req() request: Request, @Query() query: { outletId?: string }) {
     const context = requireTenant(request);
-    return this.orders.get(context, '').then((r) => [r.id]);
+    return this.orders.list(context, query.outletId);
   }
 
   @Get(':id')

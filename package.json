@@ -39,8 +39,9 @@
     "smoke:phase7": "node scripts/with-env.mjs node ../../scripts/phase7-smoke.mjs",
     "smoke:phase8": "node scripts/with-env.mjs node ../../scripts/phase8-smoke.mjs",
     "smoke:phase9": "node scripts/with-env.mjs node ../../scripts/phase9-smoke.mjs",
+    "smoke:bff": "node scripts/with-env.mjs node ../../scripts/bff-smoke.mjs",
     "load:test": "node scripts/load-test.mjs",
-    "platform:bootstrap": "node scripts/with-env.mjs node scripts/bootstrap-platform-user.mjs"
+    "platform:bootstrap": "node scripts/with-env.mjs node ../../scripts/bootstrap-platform-user.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",

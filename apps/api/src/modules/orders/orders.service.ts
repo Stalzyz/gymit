@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { TenantContext } from '@gym-saas/types';
 import { randomUUID } from 'node:crypto';
@@ -16,10 +11,6 @@ import { TenantContextService } from '../../platform/tenant/tenant-context.servi
 
 const notFound = (code: string, message: string): NotFoundException =>
   new NotFoundException({ code, message });
-const invalid = (code: string, message: string) =>
-  new BadRequestException({ code, message });
-const conflict = (code: string, message: string): ConflictException =>
-  new ConflictException({ code, message });
 
 @Injectable()
 export class OrdersService {
@@ -64,7 +55,7 @@ export class OrdersService {
     dueAmount: string;
     lines: Array<{
       id: string;
-      productId: string;
+      productId: string | null;
       productName: string;
       quantity: number;
       unitPrice: string;
@@ -89,47 +80,57 @@ export class OrdersService {
       status: string;
     };
   }> {
-    // Simple idempotency check
-    const existing = await this.prisma.posOrder.findFirst({
-      where: { idempotencyKey: dto.idempotencyKey },
-      include: { items: { include: { product: true } } },
-    });
-    if (existing) {
-      return {
-        id: existing.id,
-        organizationId: existing.organizationId,
-        outletId: existing.outletId,
-        status: existing.status,
-        source: existing.source,
-        currency: existing.currency,
-        customerName: existing.customerName,
-        memberId: existing.memberId,
-        subtotal: existing.subtotal.toString(),
-        tax: existing.tax.toString(),
-        discount: existing.discount.toString(),
-        grandTotal: existing.grandTotal.toString(),
-        dueAmount: existing.dueAmount.toString(),
-        lines: existing.items.map((it: any) => ({
-          id: it.id,
-          productId: it.productId,
-          productName: it.productName || '',
-          quantity: it.quantity,
-          unitPrice: it.unitPrice.toString(),
-          discountType: it.discountType || 'NONE',
-          discountValue: it.discountValue.toString(),
-          discountedPrice: '',
-          lineTotal: it.amount.toString() || it.unitPrice.toString(),
-          taxable: true,
-        })),
-        invoice: undefined,
-        payment: {
-          id: 'dummy-payment',
-          gatewayOrderId: null,
-          amount: existing.dueAmount.toString(),
-          method: 'UPI',
-          status: 'CAPTURED',
-        },
-      };
+    this.tenants.assertOutletAccess(context, dto.outletId);
+
+    // Idempotency is scoped to the caller's tenant. An omitted key must never
+    // fall through to "first order in the database".
+    if (dto.idempotencyKey) {
+      const existing = await withTenantTransaction(this.prisma, context, (tx) =>
+        tx.posOrder.findFirst({
+          where: {
+            organizationId: context.organizationId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+          include: { items: { include: { product: true } } },
+        }),
+      );
+      if (existing) {
+        return {
+          id: existing.id,
+          organizationId: existing.organizationId,
+          outletId: existing.outletId,
+          status: existing.status,
+          source: existing.source,
+          currency: existing.currency,
+          customerName: existing.customerName,
+          memberId: existing.memberId,
+          subtotal: existing.subtotal.toString(),
+          tax: existing.tax.toString(),
+          discount: existing.discount.toString(),
+          grandTotal: existing.grandTotal.toString(),
+          dueAmount: existing.dueAmount.toString(),
+          lines: existing.items.map((it) => ({
+            id: it.id,
+            productId: it.productId,
+            productName: it.productName || '',
+            quantity: it.quantity,
+            unitPrice: it.unitPrice.toString(),
+            discountType: it.discountType || 'NONE',
+            discountValue: it.discountValue.toString(),
+            discountedPrice: '',
+            lineTotal: it.amount.toString() || it.unitPrice.toString(),
+            taxable: true,
+          })),
+          invoice: undefined,
+          payment: {
+            id: 'dummy-payment',
+            gatewayOrderId: null,
+            amount: existing.dueAmount.toString(),
+            method: 'UPI',
+            status: 'CAPTURED',
+          },
+        };
+      }
     }
 
     // Create order with simple calculation
@@ -165,6 +166,7 @@ export class OrdersService {
           currency: 'INR',
           customerName: dto.customerName ?? null,
           memberId: dto.memberId ?? null,
+          idempotencyKey: dto.idempotencyKey ?? null,
           subtotal: subtotalNum.toString(),
           tax: taxNum.toString(),
           discount: '0',
@@ -188,32 +190,39 @@ export class OrdersService {
         },
         include: { items: true },
       });
+
+      // Stock moves with the order in the same tenant transaction so a failed
+      // decrement cannot leave an order behind, and RLS always has a tenant.
+      for (const item of lineItems) {
+        const balance = await tx.inventoryBalance.findUnique({
+          where: {
+            organizationId_outletId_productId: {
+              organizationId: context.organizationId,
+              outletId: dto.outletId,
+              productId: item.productId,
+            },
+          },
+        });
+        if (!balance || balance.quantityOnHand < item.quantity) {
+          throw new ConflictException({
+            code: 'INSUFFICIENT_STOCK',
+            message: 'Not enough stock for this product at the selected outlet',
+          });
+        }
+        await tx.inventoryBalance.update({
+          where: {
+            organizationId_outletId_productId: {
+              organizationId: context.organizationId,
+              outletId: dto.outletId,
+              productId: item.productId,
+            },
+          },
+          data: { quantityOnHand: { decrement: item.quantity } },
+        });
+      }
+
       return created;
     });
-
-    // Simple stock decrement
-    for (const item of lineItems) {
-      await this.prisma.inventoryBalance.upsert({
-        where: {
-          organizationId_outletId_productId: {
-            organizationId: context.organizationId,
-            outletId: dto.outletId,
-            productId: item.productId,
-          },
-        },
-        update: {
-          quantityOnHand: { decrement: item.quantity },
-        },
-        create: {
-          id: randomUUID(),
-          organizationId: context.organizationId,
-          outletId: dto.outletId,
-          productId: item.productId,
-          quantityOnHand: 0,
-          reservedQuantity: 0,
-        },
-      });
-    }
 
     // Create invoice if memberId provided
     let invoice = undefined;
@@ -286,7 +295,7 @@ export class OrdersService {
       discount: order.discount.toString(),
       grandTotal: order.grandTotal.toString(),
       dueAmount: order.dueAmount.toString(),
-      lines: lineItems.map((li: any) => ({
+      lines: lineItems.map((li) => ({
         id: li.id,
         productId: li.productId,
         productName: li.productName,
@@ -309,14 +318,61 @@ export class OrdersService {
     };
   }
 
+  async list(context: TenantContext, outletId?: string) {
+    if (outletId) this.tenants.assertOutletAccess(context, outletId);
+    const orders = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.posOrder.findMany({
+        where: {
+          organizationId: context.organizationId,
+          ...(outletId ? { outletId } : {}),
+        },
+        include: { items: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+
+    return orders.map((order) => ({
+      id: order.id,
+      organizationId: order.organizationId,
+      outletId: order.outletId,
+      status: order.status,
+      source: order.source,
+      currency: order.currency,
+      customerName: order.customerName,
+      memberId: order.memberId,
+      subtotal: order.subtotal.toString(),
+      tax: order.tax.toString(),
+      discount: order.discount.toString(),
+      grandTotal: order.grandTotal.toString(),
+      dueAmount: order.dueAmount.toString(),
+      lines: order.items.map((item) => ({
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName || '',
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toString(),
+        discountType: item.discountType || 'NONE',
+        discountValue: item.discountValue.toString(),
+        discountedPrice: '',
+        lineTotal: item.amount.toString() || item.unitPrice.toString(),
+        taxable: true,
+      })),
+      invoice: undefined,
+      payment: undefined,
+    }));
+  }
+
   async get(context: TenantContext, id: string) {
-    const order = await this.prisma.posOrder.findFirst({
-      where: { id, organizationId: context.organizationId },
-      include: {
-        items: { include: { product: { select: { id: true, name: true, sku: true } } } },
-      },
-    });
+    const order = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.posOrder.findFirst({
+        where: { id, organizationId: context.organizationId },
+        include: {
+          items: { include: { product: { select: { id: true, name: true, sku: true } } } },
+        },
+      }),
+    );
     if (!order) throw notFound('ORDER_NOT_FOUND', 'Order not found');
+    this.tenants.assertOutletAccess(context, order.outletId);
     return {
       id: order.id,
       organizationId: order.organizationId,
@@ -331,7 +387,7 @@ export class OrdersService {
       discount: order.discount.toString(),
       grandTotal: order.grandTotal.toString(),
       dueAmount: order.dueAmount.toString(),
-      lines: order.items.map((it: any) => ({
+      lines: order.items.map((it) => ({
         id: it.id,
         productId: it.productId,
         productName: it.productName || '',
@@ -351,18 +407,21 @@ export class OrdersService {
   async complete(
     context: TenantContext,
     id: string,
-    dto: { paymentId?: string },
+    _dto: { paymentId?: string },
   ) {
-    const order = await this.prisma.posOrder.findFirst({
-      where: { id, organizationId: context.organizationId },
-      include: { items: { include: { product: true } } },
-    });
-    if (!order) throw notFound('ORDER_NOT_FOUND', 'Order not found');
+    const completed = await withTenantTransaction(this.prisma, context, async (tx) => {
+      const order = await tx.posOrder.findFirst({
+        where: { id, organizationId: context.organizationId },
+        include: { items: { include: { product: true } } },
+      });
+      if (!order) throw notFound('ORDER_NOT_FOUND', 'Order not found');
+      this.tenants.assertOutletAccess(context, order.outletId);
 
-    const completed = await this.prisma.posOrder.update({
-      where: { id: order.id },
-      data: { status: 'COMPLETED', completedAt: new Date() },
-      include: { items: { include: { product: true } } },
+      return tx.posOrder.update({
+        where: { id: order.id },
+        data: { status: 'COMPLETED', completedAt: new Date() },
+        include: { items: { include: { product: true } } },
+      });
     });
 
     return {
@@ -379,7 +438,7 @@ export class OrdersService {
       discount: completed.discount.toString(),
       grandTotal: completed.grandTotal.toString(),
       dueAmount: completed.dueAmount.toString(),
-      lines: completed.items.map((it: any) => ({
+      lines: completed.items.map((it) => ({
         id: it.id,
         productId: it.productId,
         productName: it.productName || '',

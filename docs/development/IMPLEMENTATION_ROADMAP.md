@@ -416,10 +416,9 @@ all platform actions audited.
   no tenant RLS policy and no `gym_app` grant; `gym_app` may read only `subscription_invoices` and
   `usage_records` (RLS-protected, read-only), while `gym_platform` writes coupons, invoices,
   usage, ledger and webhook events. Every platform action writes an `AuditService` row.
-- Gym owner/staff MFA is optional via `/api/v1/auth/mfa/{setup,enable,disable}` and login
-  `code`/`recoveryCode`. `SUPER_ADMIN` platform users must have MFA (`MFA_REQUIRED` plus an audited
-  denial when absent); `SUPPORT` is not MFA-gated. Platform MFA uses
-  `/api/v1/super-admin/mfa/{setup,enable}` and the login second factor. Recovery codes in
+- Gym owner/staff MFA is optional via `/api/v1/auth/mfa/{setup,enable,disable}` and does not gate
+  normal password login. Platform MFA enrollment is also optional; `SUPPORT` remains permission-
+  restricted. Platform MFA uses `/api/v1/super-admin/mfa/{setup,enable}`. Recovery codes in
   `user_recovery_codes` / `platform_recovery_codes` are hashed and single-use.
 - The typed API client adds `api.platform.*`, `api.platform.billing.*`, `api.billing.*` and
   `auth.mfa` methods. The admin UI adds `/super-admin`, `/super-admin/login` and `/super-admin/mfa`

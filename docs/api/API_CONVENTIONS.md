@@ -58,8 +58,9 @@ Rules:
   `X-Subscription-Warning`. After grace, `CANCELLED`/`SUSPENDED`/`PAST_DUE` allow only read-only
   and billing routes marked with `@AllowWhenSubscriptionInactive()`; entitlement and usage-limit
   metadata is enforced per route. A tenant with no subscription row keeps full access.
-- Gym owner/staff MFA is optional (`/auth/mfa/*`); platform `SUPER_ADMIN` calls require MFA and
-  return `MFA_REQUIRED` when the second factor is missing. `SUPPORT` is not MFA-gated.
+- Gym owner/staff MFA is optional (`/auth/mfa/*`), and platform MFA enrollment is optional
+  (`/super-admin/mfa/*`); normal platform and tenant login do not require a second factor.
+  `SUPPORT` remains restricted by platform permissions, not MFA.
 - `AUTH_PASSWORD_LOGIN_ENABLED` (default `false` in production; CI/test opt in) gates **all**
   interactive auth flows — password login/registration/recovery, email OTP request/resend/verify
   and Google start — for staff, members and super admins, not just password login. OTP routes are
@@ -215,8 +216,8 @@ Staff, member and platform OTP variants share one request/verify shape:
 purpose: 'EMAIL_VERIFICATION'|'PASSWORDLESS_LOGIN'|'PASSWORD_RECOVERY'|'WHATSAPP_VERIFICATION'|'WHATSAPP_LOGIN',
 email?, whatsappNumber? }` and returns `{ challengeId, maskedDestination, expiresAt, resendAt }`.
 `POST .../otp/resend` accepts `{ challengeId }`; `POST .../otp/verify` accepts
-`{ challengeId, code, mfaCode? }` (six-digit `code`; platform login also requires the existing
-TOTP/recovery second factor). Verification returns `{ verified: true }`, a recovery
+`{ challengeId, code, mfaCode? }` (six-digit `code`; an MFA code is used only when explicitly
+requested by the MFA flow). Verification returns `{ verified: true }`, a recovery
 `{ accepted: true, resetToken }` or an issued session, depending on purpose. The plain code is
 never returned or stored — codes are hashed in Redis, expire after five minutes, allow five
 attempts and are single-use. Email is the primary recovery channel; WhatsApp is limited to
@@ -384,11 +385,10 @@ same-origin `/api/member/...` BFF, which forwards cookies, sets `Cache-Control: 
 allowlists only member paths. Member QR tokens expire in `MEMBER_QR_TTL_SECONDS` (default 60 s);
 replay returns `409 QR_TOKEN_REPLAY` and expiry returns `401 QR_TOKEN_EXPIRED`.
 
-Phase 8 notes: all protected `/super-admin/*` routes require platform permissions and, for
-`SUPER_ADMIN`, MFA; `SUPPORT` is not MFA-gated. `PlatformGuard` is the enforcement point, and
-login-time MFA challenge is separate from the enrollment screen. `/super-admin/login` and
-`/super-admin/mfa/{setup,enable}` are anonymous or session-scoped as marked; `/super-admin/logout`
-is MFA-exempt so a Super Admin without MFA can still end a session. Admin screens call a
+Phase 8 notes: all protected `/super-admin/*` routes require platform permissions. MFA enrollment
+is optional and separate from login; `SUPPORT` is restricted by its read-only permissions.
+`/super-admin/login` and `/super-admin/mfa/{setup,enable}` are anonymous or session-scoped as
+marked; `/super-admin/logout` is available to any valid platform session. Admin screens call a
 same-origin allowlisted BFF at `/api/platform/[...path]` rather than a hand-built cross-origin URL. Billing defaults are a
 14-day trial unless plan/coupon overrides it, a 7-day grace after failed renewal, and cancellation
 at period end; `TRIALING`/`ACTIVE` have full access, `PAST_DUE` in grace emits

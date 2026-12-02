@@ -9,7 +9,7 @@ Configured production hostnames: `gymit.grekam.in` (staff/admin and path-proxied
 activation and DNS evidence remain deployment-time gates.
 
 **Current status: Phases 0–8 implemented and verified; Phase 9 implemented and locally verified (deployment-time gates pending rollout).** Phase 1 adds cookie-based auth with rotating refresh sessions,
-organizations and outlets, RBAC with outlet scope, invitations, platform-admin MFA, tenant RLS
+organizations and outlets, RBAC with outlet scope, invitations, optional MFA, tenant RLS
 and the live leak-test matrix. Phase 2 adds members, plans with immutable price versions, the
 membership lifecycle, attendance with signed QR check-in, reports and a mock-only device adapter.
 Phase 3 adds CRM lead management, payments with FIFO allocation and idempotent Razorpay webhooks,
@@ -17,8 +17,8 @@ GST invoices with PDF, expenses and a double-entry ledger. Phase 4 adds consent-
 communications, Phase 5 the automation engine, Phase 6 fitness operations and Phase 7 the
 installable member PWA. Phase 8 adds SaaS billing defaults (14-day trial, 7-day grace after a
 failed renewal, cancellation at period end), platform subscription administration, HMAC-signed
-platform renewal webhooks, platform accounting isolation and optional MFA for gym users with
-mandatory MFA for `SUPER_ADMIN` platform users. Actual business data lives in PostgreSQL; the
+platform renewal webhooks, platform accounting isolation and optional MFA enrollment for gym and
+platform users. Actual business data lives in PostgreSQL; the
 admin dashboard reads it through the typed API client. Phase 9 (production readiness) is
 implemented and locally verified — see `docs/security/AUDIT_EVIDENCE.md` for final gate results
 and `docs/runbooks/` for deployment-time procedures.

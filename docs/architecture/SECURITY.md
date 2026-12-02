@@ -44,13 +44,10 @@ Assume every byte crossing the first two boundaries is hostile, including file n
   and `SameSite=None; Partitioned`; do not silently switch.
 - Failed-login throttling per `(email, IP)` with exponential backoff; account lockout after
   10 failures in 15 min, unlock by time or admin.
-- Super Admin (`platform_users`) requires MFA (TOTP) from day one; `SUPPORT` is not MFA-gated, and
-  a `SUPER_ADMIN` login without a valid second factor returns `MFA_REQUIRED` and writes an audited
-  denial. `PlatformGuard` enforces MFA on every protected platform route: a Super Admin session
-  without `mfaEnabled` is denied with `MFA_REQUIRED` and audited as `platform.access.denied`.
-  `/super-admin/mfa` is the enrollment/recovery screen; `/super-admin/mfa/{setup,enable}` are
-  enrollment endpoints, not the login-time second-factor challenge. Recovery codes in
-  `platform_recovery_codes` are hashed and single-use.
+- Platform MFA enrollment is optional for `platform_users`; normal platform login and protected
+  platform routes require a valid platform session and permission, not an enrolled second factor.
+  `/super-admin/mfa` is the enrollment screen and recovery codes in `platform_recovery_codes` are
+  hashed and single-use. `SUPPORT` remains permission-restricted.
 - Gym owners/staff may opt into MFA at `/auth/mfa/{setup,enable,disable}`; login accepts `code` or
   `recoveryCode`, and `user_recovery_codes` stores hashed single-use codes.
 - Primary auth is email + password with mandatory email OTP verification, passwordless email OTP
@@ -207,8 +204,8 @@ ciphertext + nonce + auth tag + encrypted DEK stored in *_credentials table
 
 ### 4.3 Platform admin separation
 
-- `platform_users` table, separate login route (`/super-admin/login`), MFA required for
-  `SUPER_ADMIN` (login `code`/`recoveryCode`); `SUPPORT` is not MFA-gated.
+- `platform_users` table and separate login route (`/super-admin/login`); MFA enrollment is
+  optional for `SUPER_ADMIN`, while `SUPPORT` is restricted by its platform permissions.
 - Different cookie name and path from tenant sessions; a tenant session can never satisfy a
   platform guard. The admin `/super-admin*` screens talk only to a same-origin allowlisted BFF at
   `/api/platform/[...path]`, which forwards cookies but never exposes tokens to JavaScript.

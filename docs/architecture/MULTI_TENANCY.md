@@ -354,10 +354,9 @@ isolation checked through role grants rather than URL-level leak scenarios.
 Platform staff need cross-tenant visibility for support and billing. This is the highest-risk
 path in the system.
 
-- `platform_users` is a separate table with its own credentials and mandatory MFA for
-  `SUPER_ADMIN`; `SUPPORT` is not MFA-gated. Platform MFA uses
-  `/api/v1/super-admin/mfa/{setup,enable}` plus the login second factor, with hashed single-use
-  recovery codes.
+- `platform_users` is a separate table with its own credentials. Platform MFA enrollment is
+  optional and uses `/api/v1/super-admin/mfa/{setup,enable}`; recovery codes are hashed and
+  single-use. `SUPPORT` is restricted by platform permissions.
 - Cross-tenant access requires an explicit `X-Organization-Id` **and** the
   `platform.organizations.read` permission; there is no "all orgs" mode on normal endpoints.
 - Cross-tenant reads and SaaS billing writes go through `platform/*` query modules using the

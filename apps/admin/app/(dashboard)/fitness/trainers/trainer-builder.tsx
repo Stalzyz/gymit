@@ -5,6 +5,7 @@ import type {
   CreateTrainerInput,
   TrainerAvailabilityView,
   TrainerAssignmentView,
+  TrainerCandidateView,
   TrainerSessionView,
   TrainerView,
 } from '@gym-saas/types';
@@ -12,6 +13,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 type TrainerBuilderProps = {
   initialTrainers: TrainerView[];
+  initialCandidates: TrainerCandidateView[];
   outlets: Array<{ id: string; name: string }>;
   members: Array<{ id: string; name: string; memberCode: string }>;
   initialError: string | null;
@@ -20,6 +22,13 @@ type TrainerBuilderProps = {
 const fieldClass = 'mt-1 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-sm text-slate-100';
 const buttonClass = 'rounded-lg border border-accent px-3 py-2 text-sm text-accent hover:bg-accent/10';
 const key = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+
+const firstAvailableCandidate = (
+  candidates: TrainerCandidateView[],
+  outletId: string,
+): string =>
+  candidates.find((candidate) => !candidate.trainerOutletIds.includes(outletId))
+    ?.organizationUserId ?? '';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -31,7 +40,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function TrainerBuilder({
-  initialTrainers, outlets, members, initialError,
+  initialTrainers, initialCandidates, outlets, members, initialError,
 }: TrainerBuilderProps) {
   const api = useMemo<ApiClient>(() => createApiClient({ baseUrl: '' }), []);
   const [trainers, setTrainers] = useState(initialTrainers);
@@ -42,7 +51,10 @@ export default function TrainerBuilder({
   const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [organizationUserId, setOrganizationUserId] = useState('');
+  const [candidates, setCandidates] = useState(initialCandidates);
+  const [orgUserId, setOrgUserId] = useState(() =>
+    firstAvailableCandidate(initialCandidates, outlets[0]?.id ?? ''),
+  );
   const [newOutletId, setNewOutletId] = useState(outlets[0]?.id ?? '');
   const [specialization, setSpecialization] = useState('');
   const [bio, setBio] = useState('');
@@ -58,6 +70,10 @@ export default function TrainerBuilder({
   const [sessionMinutes, setSessionMinutes] = useState('60');
 
   const selected = trainers.find((trainer) => trainer.id === selectedId) ?? null;
+  const selectedCandidate = candidates.find(
+    (candidate) => candidate.organizationUserId === orgUserId,
+  );
+  const selectedCandidateIsTrainer = selectedCandidate?.trainerOutletIds.includes(newOutletId) ?? false;
 
   const run = async (fn: () => Promise<void>, success: string): Promise<void> => {
     setError(null);
@@ -88,11 +104,14 @@ export default function TrainerBuilder({
 
   const createTrainer = (): void => {
     void run(async () => {
-      if (!organizationUserId.trim() || !newOutletId) {
-        throw new Error('Enter an organization user id and choose an outlet.');
+      if (!orgUserId || !newOutletId) {
+        throw new Error('Choose a staff member and an outlet.');
+      }
+      if (selectedCandidateIsTrainer) {
+        throw new Error('That staff member is already a trainer at the selected outlet.');
       }
       const input: CreateTrainerInput = {
-        organizationUserId: organizationUserId.trim(),
+        organizationUserId: orgUserId,
         outletId: newOutletId,
         specialization: specialization.trim() || null,
         bio: bio.trim() || null,
@@ -101,6 +120,9 @@ export default function TrainerBuilder({
       const created = await api.fitness.trainers.create(input);
       setTrainers((current) => [created, ...current]);
       setSelectedId(created.id);
+      const refreshed = await api.fitness.trainers.candidates();
+      setCandidates(refreshed);
+      setOrgUserId(firstAvailableCandidate(refreshed, newOutletId));
       await loadDetails(created.id);
     }, 'Trainer created.');
   };
@@ -185,16 +207,52 @@ export default function TrainerBuilder({
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-white/10 p-4">
           <h3 className="text-sm font-medium text-accent">New trainer</h3>
-          <Field label="Organization user id">
-            <input
+          <Field label="Staff member">
+            <select
               className={fieldClass}
-              placeholder="UUID of the staff organization user"
-              value={organizationUserId}
-              onChange={(event) => setOrganizationUserId(event.target.value)}
-            />
+              value={orgUserId}
+              onChange={(event) => setOrgUserId(event.target.value)}
+            >
+              <option value="" disabled>
+                {candidates.length === 0 ? 'Invite a staff member first' : 'Select a staff member'}
+              </option>
+              {candidates.map((candidate) => {
+                const alreadyTrainer = candidate.trainerOutletIds.includes(newOutletId);
+                const roles = candidate.roleNames.length > 0
+                  ? ` · ${candidate.roleNames.join(', ')}`
+                  : '';
+                return (
+                  <option
+                    key={candidate.organizationUserId}
+                    value={candidate.organizationUserId}
+                    disabled={alreadyTrainer}
+                  >
+                    {candidate.name} · {candidate.email}{roles}
+                    {alreadyTrainer ? ' · already a trainer at this outlet' : ''}
+                  </option>
+                );
+              })}
+            </select>
           </Field>
+          {candidates.length === 0 ? (
+            <p className="text-xs text-slate-400">
+              No active staff users yet. Send an invitation above, have the trainer accept it,
+              then reload this page.
+            </p>
+          ) : null}
           <Field label="Outlet">
-            <select className={fieldClass} value={newOutletId} onChange={(event) => setNewOutletId(event.target.value)}>
+            <select
+              className={fieldClass}
+              value={newOutletId}
+              onChange={(event) => {
+                const outletId = event.target.value;
+                setNewOutletId(outletId);
+                if (candidates.find((candidate) => candidate.organizationUserId === orgUserId)
+                  ?.trainerOutletIds.includes(outletId)) {
+                  setOrgUserId(firstAvailableCandidate(candidates, outletId));
+                }
+              }}
+            >
               {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
             </select>
           </Field>

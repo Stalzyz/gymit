@@ -49,6 +49,12 @@ export class FitnessController {
     return this.fitness.listTrainers(requireTenant(request), query);
   }
 
+  @Get('trainers/candidates')
+  @RequirePermissions('trainers.manage')
+  listTrainerCandidates(@Req() request: Request): Promise<unknown> {
+    return this.fitness.listTrainerCandidates(requireTenant(request));
+  }
+
   @Post('trainers')
   @RequirePermissions('trainers.manage')
   createTrainer(@Req() request: Request, @Body() dto: CreateTrainerDto): Promise<unknown> {

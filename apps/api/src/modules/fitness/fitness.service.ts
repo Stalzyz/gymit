@@ -15,6 +15,7 @@ import type {
   TenantContext,
   TrainerAssignmentView,
   TrainerAvailabilityView,
+  TrainerCandidateView,
   TrainerSessionView,
   TrainerView,
 } from '@gym-saas/types';
@@ -106,6 +107,41 @@ export class FitnessService {
       }),
     );
     return rows.map((row) => mapTrainer(row as TrainerRow));
+  }
+
+  /**
+   * Staff picker data for trainer creation. Only active memberships in the
+   * caller's tenant are returned, and no credentials or role permissions leak.
+   */
+  async listTrainerCandidates(context: TenantContext): Promise<TrainerCandidateView[]> {
+    const rows = await withTenantTransaction(this.prisma, context, (tx) =>
+      tx.organizationUser.findMany({
+        where: { organizationId: context.organizationId, status: 'ACTIVE' },
+        select: {
+          id: true,
+          userId: true,
+          user: { select: { name: true, email: true } },
+          roleAssignments: { select: { role: { select: { name: true } } } },
+          staffProfiles: {
+            where: { organizationId: context.organizationId },
+            select: { outletId: true, trainer: { select: { id: true } } },
+          },
+        },
+      }),
+    );
+
+    return rows
+      .map((row) => ({
+        organizationUserId: row.id,
+        userId: row.userId,
+        name: row.user.name,
+        email: row.user.email,
+        roleNames: row.roleAssignments.map((assignment) => assignment.role.name),
+        trainerOutletIds: row.staffProfiles.flatMap((profile) =>
+          profile.trainer ? [profile.outletId] : [],
+        ),
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name));
   }
 
   async createTrainer(context: TenantContext, dto: CreateTrainerDto): Promise<TrainerView> {

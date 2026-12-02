@@ -21,6 +21,15 @@ interface MemberView {
   memberCode: string;
 }
 
+interface TrainerCandidateView {
+  organizationUserId: string;
+  userId: string;
+  name: string;
+  email: string;
+  roleNames: string[];
+  trainerOutletIds: string[];
+}
+
 interface ClassView {
   id: string;
   capacity: number;
@@ -116,6 +125,41 @@ describe('Phase 6 fitness operations (real Postgres + Redis)', () => {
       .set('Cookie', ownerCookie)
       .set('Idempotency-Key', key)
       .send({ memberId });
+
+  it('lists only active tenant staff as trainer candidates', async () => {
+    const owner = await registerOwner(harness, 'fitness-candidates');
+    const ownerCookie = access(owner);
+    const outlet = await outletId(ownerCookie);
+
+    const candidates = await http(harness)
+      .get('/api/v1/fitness/trainers/candidates')
+      .set('Cookie', ownerCookie);
+    expect(candidates.status).toBe(200);
+    const ownerCandidate = bodyData<TrainerCandidateView[]>(candidates)
+      .find((candidate) => candidate.email === owner.email);
+    expect(ownerCandidate).toBeDefined();
+    expect(ownerCandidate!.roleNames.length).toBeGreaterThan(0);
+    expect(ownerCandidate!.trainerOutletIds).toEqual([]);
+
+    const trainer = await createTrainer(owner, ownerCookie, outlet);
+    expect(trainer.id).toBeTruthy();
+    const refreshed = await http(harness)
+      .get('/api/v1/fitness/trainers/candidates')
+      .set('Cookie', ownerCookie);
+    const refreshedOwner = bodyData<TrainerCandidateView[]>(refreshed)
+      .find((candidate) => candidate.email === owner.email);
+    expect(refreshedOwner!.trainerOutletIds).toContain(outlet);
+
+    const otherOwner = await registerOwner(harness, 'fitness-candidates-other');
+    const otherCandidates = await http(harness)
+      .get('/api/v1/fitness/trainers/candidates')
+      .set('Cookie', access(otherOwner));
+    expect(otherCandidates.status).toBe(200);
+    expect(
+      bodyData<TrainerCandidateView[]>(otherCandidates)
+        .some((candidate) => candidate.email === owner.email),
+    ).toBe(false);
+  });
 
   it('never books more members than the class capacity, even under concurrency', async () => {
     const owner = await registerOwner(harness, 'fitness-capacity');

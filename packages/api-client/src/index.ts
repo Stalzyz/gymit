@@ -87,10 +87,6 @@ import type {
   LeadSource,
   Payment,
   PaymentQuery,
-  PosOrderLineInput,
-  PosOrderLineView,
-  PosOrderSource,
-  PosOrderStatus,
   PosOrderView,
   CreatePosOrderInput,
   UpdatePosOrderInput,
@@ -141,6 +137,7 @@ import type {
   SwitchOrganizationInput,
   TrainerAvailabilityView,
   TrainerAssignmentView,
+  TrainerCandidateView,
   TrainerSessionView,
   TrainerView,
   TrialBooking,
@@ -813,6 +810,7 @@ export const createApiClient = (options: ApiClientOptions) => {
     fitness: {
       trainers: {
         list: () => data<TrainerView[]>('/api/v1/fitness/trainers'),
+        candidates: () => data<TrainerCandidateView[]>('/api/v1/fitness/trainers/candidates'),
         create: (input: CreateTrainerInput) => post<TrainerView>('/api/v1/fitness/trainers', input),
         get: (id: UUID) => data<TrainerView>(`/api/v1/fitness/trainers/${id}`),
         update: (id: UUID, input: UpdateTrainerInput) =>
@@ -926,9 +924,16 @@ export const createApiClient = (options: ApiClientOptions) => {
     orders: {
       create: (input: CreatePosOrderInput) =>
         post<PosOrderView>('/api/v1/orders', input),
+      list: (params: { outletId?: UUID } = {}) =>
+        data<PosOrderView[]>(`/api/v1/orders${queryString(params)}`),
       get: (id: UUID) => data<PosOrderView>(`/api/v1/orders/${id}`),
       update: (id: UUID, input: UpdatePosOrderInput) =>
         data<PosOrderView>(`/api/v1/orders/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
+      complete: (id: UUID, input: { paymentId?: UUID } = {}) =>
+        data<PosOrderView>(`/api/v1/orders/${id}/complete`, {
+          method: 'PATCH',
+          body: JSON.stringify(input),
+        }),
     },
 
     integrations: {

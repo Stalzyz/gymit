@@ -1297,6 +1297,20 @@ export interface TrainerView {
   createdAt: IsoDateTime;
 }
 
+/**
+ * Active organization user who can be attached to a trainer staff profile.
+ * Returned by the tenant-scoped fitness API so the UI never asks operators to
+ * copy internal UUIDs out of the database.
+ */
+export interface TrainerCandidateView {
+  organizationUserId: UUID;
+  userId: UUID;
+  name: string;
+  email: string;
+  roleNames: string[];
+  trainerOutletIds: UUID[];
+}
+
 export interface TrainerAvailabilityView {
   id: UUID;
   organizationId: UUID;

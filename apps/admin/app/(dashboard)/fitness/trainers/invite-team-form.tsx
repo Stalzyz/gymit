@@ -17,7 +17,8 @@ export default function InviteTeamForm() {
   useEffect(() => {
     void api.roles.list().then((items) => {
       setRoles(items);
-      setRoleId(items[0]?.id ?? '');
+      const preferred = items.find((role) => role.name.toLowerCase() === 'trainer') ?? items[0];
+      setRoleId(preferred?.id ?? '');
     }).catch(() => setMessage('Unable to load available roles.'));
   }, []);
 

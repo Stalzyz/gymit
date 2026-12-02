@@ -237,6 +237,46 @@ export default async function SuperAdminPage({
         </p>
       ) : null}
 
+      {selected === 'home' ? (
+        <section aria-label="Platform home" className="mt-6 space-y-4">
+          <div className="rounded-2xl border border-accent/30 bg-accent/5 p-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent">
+              Platform home
+            </p>
+            <h2 className="mt-2 text-2xl font-semibold">Manage every gym from one place</h2>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
+              Review tenants, subscription billing, coupons and audit activity. Every panel reads
+              from the platform API using the signed-in platform session; no client-side demo
+              data is shown.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3 text-sm">
+              <Link href="/super-admin?section=organizations" className="rounded-full bg-accent px-4 py-2 font-medium text-surface hover:opacity-90">
+                Open organizations
+              </Link>
+              <Link href="/super-admin?section=revenue" className="rounded-full border border-white/15 px-4 py-2 text-slate-200 hover:border-accent hover:text-accent">
+                View revenue
+              </Link>
+              <Link href="/super-admin?section=audit-logs" className="rounded-full border border-white/15 px-4 py-2 text-slate-200 hover:border-accent hover:text-accent">
+                Audit logs
+              </Link>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { label: 'Organizations', value: String(organizations.data?.length ?? '—') },
+              { label: 'Billing plans', value: String(plans.data?.length ?? '—') },
+              { label: 'Active subscriptions', value: String(subscriptions.data?.filter((item) => item.status === 'ACTIVE').length ?? '—') },
+              { label: 'Monthly revenue', value: revenue.data ? formatMoney(revenue.data.mrr) : '—' },
+            ].map((card) => (
+              <article key={card.label} className="rounded-2xl border border-white/10 bg-panel p-4">
+                <p className="text-xs uppercase tracking-wider text-slate-500">{card.label}</p>
+                <p className="mt-2 text-2xl font-semibold text-accent">{card.value}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {selected === 'overview' ? <section aria-label="Platform at a glance" className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: 'Organizations', value: String(organizations.data?.length ?? '—') },

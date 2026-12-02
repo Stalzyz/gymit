@@ -402,7 +402,10 @@ export class AutomationService {
     };
   }
 
-  async cancelExecution(tenant: TenantContext, id: string): Promise<{ cancelled: boolean; execution?: any }> {
+  async cancelExecution(
+    tenant: TenantContext,
+    id: string,
+  ): Promise<{ cancelled: boolean; execution?: AutomationExecutionView }> {
     const cancelled = await this.engine.cancelExecution(
       tenant.organizationId,
       id,

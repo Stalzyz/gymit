@@ -96,11 +96,6 @@ export class PlatformAuthService {
       throw new UnauthorizedException('Invalid platform credentials');
     }
 
-    if (user.mfaEnabled) {
-      const verified = await this.verifySecondFactor(user.id, user.mfaSecretEncrypted, options);
-      if (!verified) throw new UnauthorizedException('Invalid second factor');
-    }
-
     return this.issueSession(user.id, options.requestId, 'platform.login', 'Platform sign-in');
   }
 
@@ -119,18 +114,6 @@ export class PlatformAuthService {
       });
     }
     const contact = contactForDto(dto);
-    if (mapOtpPurpose(dto.purpose) === 'LOGIN') {
-      const user = await this.prisma.platformUser.findUnique({
-        where: { email: normalizeEmail(contact) },
-        select: { mfaEnabled: true, mfaSecretEncrypted: true },
-      });
-      if (!user?.mfaEnabled || !user.mfaSecretEncrypted) {
-        throw new ForbiddenException({
-          code: 'MFA_REQUIRED',
-          message: 'Platform sign-in requires an enrolled authenticator',
-        });
-      }
-    }
     const challenge = await this.otp.request({
       purpose: mapOtpPurpose(dto.purpose),
       channel: 'EMAIL',
@@ -188,24 +171,16 @@ export class PlatformAuthService {
 
     const user = await this.prisma.platformUser.findUnique({
       where: { id: verified.userId },
-      select: { id: true, mfaEnabled: true, mfaSecretEncrypted: true },
+      select: { id: true },
     });
-    if (!user?.mfaEnabled || !user.mfaSecretEncrypted) {
-      throw new ForbiddenException({
-        code: 'MFA_REQUIRED',
-        message: 'Platform sign-in requires an enrolled authenticator',
-      });
-    }
-    if (dto.mfaCode || dto.recoveryCode) {
-      return this.completeMfa(user.id, user.mfaSecretEncrypted, dto, requestId);
-    }
-    await this.redis.client.set(
-      firstFactorKey(dto.challengeId),
+    if (!user) throw this.invalidOtpRecipient();
+    const issued = await this.issueSession(
       user.id,
-      'EX',
-      FIRST_FACTOR_TTL_SECONDS,
+      requestId,
+      'platform.otp_login',
+      'Platform OTP sign-in',
     );
-    return { verified: true, purpose: 'LOGIN', mfaRequired: true, challengeId: dto.challengeId };
+    return { verified: true, purpose: 'LOGIN', mfaRequired: false, ...issued };
   }
 
   async resetPassword(

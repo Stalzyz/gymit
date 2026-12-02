@@ -125,9 +125,6 @@ function PlatformSidebar({ selected }: { selected: string }) {
           Account
         </p>
         <div className="mt-3 space-y-2">
-          <Link href="/super-admin/mfa" className="block rounded-xl px-3 py-2 text-sm text-slate-300 hover:text-accent">
-            MFA setup
-          </Link>
           <Link href="/" className="block rounded-xl px-3 py-2 text-sm text-slate-300 hover:text-accent">
             Staff operations
           </Link>
@@ -219,9 +216,6 @@ export default async function SuperAdminPage({
           <div className="mt-5 flex flex-wrap gap-3">
             <Link href="/super-admin/login" className="rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-surface hover:opacity-90">
               Platform sign-in
-            </Link>
-            <Link href="/super-admin/mfa" className="rounded-full border border-white/20 px-5 py-2.5 text-sm hover:border-accent hover:text-accent">
-              MFA setup
             </Link>
           </div>
         </section>

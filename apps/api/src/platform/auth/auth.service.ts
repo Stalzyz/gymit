@@ -235,12 +235,6 @@ export class AuthService {
         message: 'Please verify your email before signing in. Check your inbox for the code.',
       });
     }
-    if (user.mfaEnabled && !(await this.verifySecondFactor(user.id, user.mfaSecretEncrypted, dto))) {
-      throw new UnauthorizedException({
-        code: 'SECOND_FACTOR_REQUIRED',
-        message: 'A valid authenticator code or recovery code is required',
-      });
-    }
     await this.rateLimit.clear(rateKey);
     await this.prisma.user.update({
       where: { id: user.id },

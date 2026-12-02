@@ -117,9 +117,6 @@ export class InvoicesService {
         where: { id: context.organizationId },
         select: { stateCode: true, logoUrl: true },
       });
-      const organizationSettings = await tx.organizationSettings.findUnique({
-        where: { organizationId: context.organizationId },
-      });
       let totals;
       try {
         totals = calculateInvoiceTotals(dto.items, organization?.stateCode ?? null, dto.customerStateCode);

@@ -11,10 +11,7 @@ import type { Request } from 'express';
 import { PLATFORM_COOKIE } from '../auth/cookie.service';
 import { AuditService } from '../audit/audit.service';
 import { PlatformAuthService } from '../platform-auth/platform-auth.service';
-import {
-  PLATFORM_MFA_EXEMPT_KEY,
-  PLATFORM_PERMISSIONS_KEY,
-} from './access-control.decorators';
+import { PLATFORM_PERMISSIONS_KEY } from './access-control.decorators';
 
 @Injectable()
 export class PlatformGuard implements CanActivate {

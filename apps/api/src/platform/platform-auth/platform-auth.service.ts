@@ -34,7 +34,6 @@ import type { PlatformIdentity } from '../access-control/request.types';
 
 const PLATFORM_PERMISSIONS = PERMISSIONS.filter((key) => key.startsWith('platform.'));
 const RESET_TTL_SECONDS = 30 * 60;
-const FIRST_FACTOR_TTL_SECONDS = 5 * 60;
 
 /** Scoped OTP instance wired by PlatformModule to the platform identity store. */
 export const PLATFORM_OTP_SERVICE = Symbol('PLATFORM_OTP_SERVICE');

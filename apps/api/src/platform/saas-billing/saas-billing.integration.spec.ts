@@ -210,9 +210,9 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       });
   };
 
-  it('requires mandatory MFA for Super Admin, audits denials and leaves SUPPORT read-only', async () => {
+  it('allows a Super Admin without MFA and leaves SUPPORT read-only', async () => {
     const email = `super-no-mfa-${randomUUID().slice(0, 8)}@example.invalid`;
-    const user = await harness.owner.platformUser.create({
+    await harness.owner.platformUser.create({
       data: {
         email,
         name: 'No MFA Super Admin',
@@ -226,21 +226,16 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       .set('Origin', harness.origin)
       .send({ email, password: PLATFORM_PASSWORD });
     expect(login.status).toBe(200);
+    expect(bodyData<{ mfaRequired: boolean }>(login).mfaRequired).toBe(false);
     const noMfaCookie = cookieValue(login, 'gym_platform') ?? '';
 
-    const denied = await http()
+    const allowed = await http()
       .get('/api/v1/super-admin/organizations')
       .set('Origin', harness.origin)
       .set('Cookie', platformCookie(noMfaCookie));
-    expect(denied.status).toBe(403);
-    expect(errorCode(denied)).toBe('MFA_REQUIRED');
-    const denialAudit = await harness.owner.auditLog.findFirst({
-      where: { actorType: 'PLATFORM', actorId: user.id, action: 'platform.access.denied' },
-      orderBy: { createdAt: 'desc' },
-    });
-    expect(denialAudit?.reason).toBe('Super Admin MFA is required');
+    expect(allowed.status).toBe(200);
 
-    // SUPPORT has no MFA gate but cannot manage subscriptions.
+    // SUPPORT uses the same password login but cannot manage billing.
     const supportRead = await http()
       .get('/api/v1/super-admin/organizations')
       .set('Origin', harness.origin)
@@ -252,46 +247,6 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       .set('Cookie', platformCookie(support.cookie));
     expect(supportWrite.status).toBe(403);
     expect(errorCode(supportWrite)).toBe('PERMISSION_DENIED');
-
-    // Login accepts a TOTP code after MFA is enabled and burns recovery codes once.
-    const setup = await http()
-      .post('/api/v1/super-admin/mfa/setup')
-      .set('Origin', harness.origin)
-      .set('Cookie', platformCookie(noMfaCookie))
-      .send({});
-    expect(setup.status).toBe(201);
-    const secret = bodyData<{ secret: string }>(setup).secret;
-    const enable = await http()
-      .post('/api/v1/super-admin/mfa/enable')
-      .set('Origin', harness.origin)
-      .set('Cookie', platformCookie(noMfaCookie))
-      .send({ code: generateSync({ secret }) });
-    expect(enable.status).toBe(201);
-    const recoveryCodes = bodyData<{ recoveryCodes: string[] }>(enable).recoveryCodes;
-    expect(recoveryCodes.length).toBeGreaterThan(0);
-
-    const passwordOnly = await http()
-      .post('/api/v1/super-admin/login')
-      .set('Origin', harness.origin)
-      .send({ email, password: PLATFORM_PASSWORD });
-    expect(passwordOnly.status).toBe(401);
-
-    const withCode = await http()
-      .post('/api/v1/super-admin/login')
-      .set('Origin', harness.origin)
-      .send({ email, password: PLATFORM_PASSWORD, code: generateSync({ secret }) });
-    expect(withCode.status).toBe(200);
-
-    const withRecovery = await http()
-      .post('/api/v1/super-admin/login')
-      .set('Origin', harness.origin)
-      .send({ email, password: PLATFORM_PASSWORD, recoveryCode: recoveryCodes[0] });
-    expect(withRecovery.status).toBe(200);
-    const reused = await http()
-      .post('/api/v1/super-admin/login')
-      .set('Origin', harness.origin)
-      .send({ email, password: PLATFORM_PASSWORD, recoveryCode: recoveryCodes[0] });
-    expect(reused.status).toBe(401);
   });
 
   it('creates plans, coupons and subscriptions with audited lifecycle transitions', async () => {
@@ -749,7 +704,7 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
     expect(triggerState.every((row) => row.enabled === 'O')).toBe(true);
   });
 
-  it('makes owner MFA optional with single-use recovery codes and explicit disable', async () => {
+  it('keeps owner MFA optional and does not gate password login', async () => {
     const tenant = await registerOwner(harness, 'phase8-owner-mfa');
     const setup = await http()
       .post('/api/v1/auth/mfa/setup')
@@ -771,25 +726,7 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       .post('/api/v1/auth/login')
       .set('Origin', harness.origin)
       .send({ email: tenant.email, password: 'StrongPassword!123' });
-    expect(passwordOnly.status).toBe(401);
-
-    const withCode = await http()
-      .post('/api/v1/auth/login')
-      .set('Origin', harness.origin)
-      .send({ email: tenant.email, password: 'StrongPassword!123', code: generateSync({ secret }) });
-    expect(withCode.status).toBe(200);
-
-    const withRecovery = await http()
-      .post('/api/v1/auth/login')
-      .set('Origin', harness.origin)
-      .send({ email: tenant.email, password: 'StrongPassword!123', recoveryCode: recoveryCodes[0] });
-    expect(withRecovery.status).toBe(200);
-
-    const reused = await http()
-      .post('/api/v1/auth/login')
-      .set('Origin', harness.origin)
-      .send({ email: tenant.email, password: 'StrongPassword!123', recoveryCode: recoveryCodes[0] });
-    expect(reused.status).toBe(401);
+    expect(passwordOnly.status).toBe(200);
 
     const disable = await http()
       .post('/api/v1/auth/mfa/disable')

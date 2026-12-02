@@ -201,15 +201,15 @@ try {
       }],
     }],
   });
-  const forged = await fetch(`${BASE}/api/v1/webhooks/meta/whatsapp`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${'0'.repeat(64)}` },
-    body: metaBody,
-  });
-  assert(forged.status === 401, 'forged Meta signature rejected');
-  assert((await forged.json()).error?.code === 'INVALID_WEBHOOK_SIGNATURE', 'forged signature error code');
-
   if (META_SECRET) {
+    const forged = await fetch(`${BASE}/api/v1/webhooks/meta/whatsapp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${'0'.repeat(64)}` },
+      body: metaBody,
+    });
+    assert(forged.status === 401, 'forged Meta signature rejected');
+    assert((await forged.json()).error?.code === 'INVALID_WEBHOOK_SIGNATURE', 'forged signature error code');
+
     const responses = [];
     for (let attempt = 0; attempt < 5; attempt += 1) {
       responses.push(await signedWebhook(

@@ -175,7 +175,7 @@ try {
     check: (data) => assert(data.checks?.database?.ok && data.checks?.redis?.ok, 'health DB + Redis'),
   });
 
-  // --- Platform sign-in and mandatory Super Admin MFA ------------------------
+  // --- Platform sign-in without a mandatory second factor -------------------
   const platformEmail = `smoke8-admin-${suffix}@example.invalid`;
   const platformUser = await prisma.platformUser.create({
     data: {
@@ -197,10 +197,11 @@ try {
     '/super-admin/login',
     { email: platformEmail, password: ADMIN_PASSWORD },
     {
-      jarName: 'platformNoMfa',
+      jarName: 'platform',
       expect: 200,
       check: (data, response) => {
         assert(data.identity?.role === 'SUPER_ADMIN', 'platform login returns role');
+        assert(data.mfaRequired === false, 'platform login does not demand MFA');
         assert(
           response.headers.getSetCookie().some((item) => /gym_platform=/.test(item) && /HttpOnly/i.test(item)),
           'platform cookie is httpOnly',
@@ -209,51 +210,9 @@ try {
       },
     },
   );
-  await platform('GET', '/super-admin/organizations', undefined, {
-    jarName: 'platformNoMfa',
-    expect: 403,
-    code: 'MFA_REQUIRED',
-  });
-  const denialAudit = await prisma.auditLog.findFirst({
-    where: { actorType: 'PLATFORM', actorId: platformUser.id, action: 'platform.access.denied' },
-    orderBy: { createdAt: 'desc' },
-  });
-  assert(denialAudit?.reason === 'Super Admin MFA is required', 'MFA denial is audited');
-
-  const setup = await platform('POST', '/super-admin/mfa/setup', {}, { jarName: 'platformNoMfa', expect: 201 });
-  const secret = setup.payload.data.secret;
-  assert(typeof secret === 'string' && secret.length >= 16, 'platform MFA secret issued');
-  const enabled = await platform(
-    'POST',
-    '/super-admin/mfa/enable',
-    { code: generateSync({ secret }) },
-    { jarName: 'platformNoMfa', expect: 201 },
-  );
-  const recoveryCodes = enabled.payload.data.recoveryCodes;
-  assert(Array.isArray(recoveryCodes) && recoveryCodes.length > 0, 'platform recovery codes issued');
-
-  await platform(
-    'POST',
-    '/super-admin/login',
-    { email: platformEmail, password: ADMIN_PASSWORD, code: generateSync({ secret }) },
-    { jarName: 'platform', expect: 200 },
-  );
   await platform('GET', '/super-admin/organizations', undefined, { jarName: 'platform', expect: 200 });
-  await platform(
-    'POST',
-    '/super-admin/login',
-    { email: platformEmail, password: ADMIN_PASSWORD, recoveryCode: recoveryCodes[0] },
-    { expect: 200 },
-  );
-  await platform(
-    'POST',
-    '/super-admin/login',
-    { email: platformEmail, password: ADMIN_PASSWORD, recoveryCode: recoveryCodes[0] },
-    { expect: 401 },
-  );
-  assert('platform recovery codes are single-use', true);
 
-  // SUPPORT is not MFA-gated but cannot manage billing.
+  // SUPPORT uses the same password login and cannot manage billing.
   const supportEmail = `smoke8-support-${suffix}@example.invalid`;
   await prisma.platformUser.create({
     data: {
@@ -281,11 +240,11 @@ try {
   jars.get('platform').delete('gym_platform');
   jars.get('anon').clear();
 
-  // Re-establish the MFA-enabled platform cookie after the SUPPORT switch.
+  // Restore the SUPER_ADMIN cookie for the remaining platform operations.
   await platform(
     'POST',
     '/super-admin/login',
-    { email: platformEmail, password: ADMIN_PASSWORD, code: generateSync({ secret }) },
+    { email: platformEmail, password: ADMIN_PASSWORD },
     { jarName: 'platform', expect: 200 },
   );
 
@@ -525,7 +484,7 @@ try {
   assert(await prisma.organization.findUnique({ where: { id: ownerB.organizationId } }) === null,
     'purged tenant is gone');
 
-  // --- Optional owner MFA ---------------------------------------------------
+  // --- Optional owner MFA does not gate login --------------------------------
   const tenantMfa = await registerTenant('mfa', 'mfaOwner');
   const ownerSetup = await call('POST', '/api/v1/auth/mfa/setup', {}, { jarName: 'mfaOwner', expect: 200 });
   const ownerSecret = ownerSetup.payload.data.secret;
@@ -534,12 +493,8 @@ try {
     expect: 200,
     check: (data) => assert(data.recoveryCodes?.length > 0, 'owner MFA recovery codes issued'),
   });
-  await call('POST', '/api/v1/auth/login', { email: tenantMfa.email, password: TENANT_PASSWORD }, { expect: 401 });
-  await call('POST', '/api/v1/auth/login', {
-    email: tenantMfa.email,
-    password: TENANT_PASSWORD,
-    code: generateSync({ secret: ownerSecret }),
-  }, { expect: 200 });
+  await call('POST', '/api/v1/auth/login', { email: tenantMfa.email, password: TENANT_PASSWORD }, { expect: 200 });
+  assert(true, 'MFA-enabled owner signs in without a second factor');
   const ownerRecovery = await prisma.userRecoveryCode.findFirst({
     where: { user: { email: tenantMfa.email }, usedAt: null },
   });
@@ -549,7 +504,7 @@ try {
     expect: 200,
   });
   await call('POST', '/api/v1/auth/login', { email: tenantMfa.email, password: TENANT_PASSWORD }, { expect: 200 });
-  assert(true, 'owner MFA is optional and can be disabled');
+  assert(true, 'owner MFA can still be disabled');
 
   // --- BFF allowlist and admin screens -------------------------------------
   const blockedBff = await fetch(`${ADMIN_BASE}/api/platform/api/v1/members`, {
@@ -560,8 +515,8 @@ try {
     const page = await fetch(`${ADMIN_BASE}${path}`);
     assert(page.status === 200, `${path} renders`);
     const html = await page.text();
-    assert(!html.includes(platformEmail), `${path} contains no platform credentials`);
-    assert(!html.includes(secret), `${path} contains no MFA secret`);
+    assert(!html.includes(platformEmail), `${path} contains no platform email`);
+    assert(!html.includes(ADMIN_PASSWORD), `${path} contains no platform password`);
   }
 
   console.log(`\nPhase 8 smoke passed ${pass} assertions`);

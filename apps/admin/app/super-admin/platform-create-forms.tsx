@@ -36,7 +36,7 @@ export function OrganizationCreateForm() {
           <input className={input} required minLength={2} value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
         </label>
         <label className="text-sm text-slate-300">Owner email
-          <input className={input} required type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
+          <input className={input} required type="email" autoComplete="username" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
         </label>
         <label className="text-sm text-slate-300">Owner password
           <input className={input} required minLength={12} type="password" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} autoComplete="new-password" />

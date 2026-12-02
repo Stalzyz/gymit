@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from 'next/server';
  * backend, and tenant/outlet selection stays server-side.
  */
 const PUBLIC_PREFIXES = [
+  '/home',
+  '/landing',
   '/login',
   '/register',
   '/forgot-password',

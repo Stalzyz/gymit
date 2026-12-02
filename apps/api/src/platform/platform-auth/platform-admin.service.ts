@@ -1,6 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { PlatformPrismaService } from '../database/platform-prisma.service';
+import { PrismaService } from '../database/prisma.service';
+import { withTenantTransaction } from '../database/tenant-transaction';
 import { AuditService } from '../audit/audit.service';
 import type { PlatformIdentity } from '../access-control/request.types';
 import type { UpdatePlatformOrganizationDto } from './platform.dto';
@@ -13,6 +15,7 @@ import { normalizeEmail } from '../auth/auth.tokens';
 export class PlatformAdminService {
   constructor(
     private readonly platformPrisma: PlatformPrismaService,
+    private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly roles: RolesService,
     private readonly passwords: PasswordService,
@@ -26,41 +29,58 @@ export class PlatformAdminService {
     const id = randomUUID();
     const slug = `${slugify(input.name)}-${randomBytes(4).toString('hex')}`;
     const ownerEmail = normalizeEmail(input.ownerEmail);
-    const passwordHash = await this.passwords.hash(input.ownerPassword);
-    const organization = await this.platformPrisma.$transaction(async (tx) => {
-      const existingOwner = await tx.user.findUnique({ where: { email: ownerEmail }, select: { id: true } });
-      if (existingOwner) throw new ConflictException('That owner email is already registered');
-      const ownerId = randomUUID();
-      await tx.user.create({
-        data: {
-          id: ownerId,
-          name: input.ownerName,
-          email: ownerEmail,
-          passwordHash,
-          status: 'ACTIVE',
-          emailVerifiedAt: new Date(),
-        },
-      });
-      const created = await tx.organization.create({
-        data: { id, name: input.name, slug, status: 'TRIAL' },
-      });
-      await tx.organizationSettings.create({
-        data: { organizationId: id, settingsJson: {} },
-      });
-      await tx.outlet.create({
-        data: { id: randomUUID(), organizationId: id, name: 'Main', code: 'MAIN', status: 'ACTIVE' },
-      });
-      const roleIds = await this.roles.seedSystemRoles(tx as never, id);
-      const ownerRoleId = roleIds.GYM_OWNER;
-      if (!ownerRoleId) throw new Error('Owner role was not seeded');
-      const membership = await tx.organizationUser.create({
-        data: { id: randomUUID(), organizationId: id, userId: ownerId, status: 'ACTIVE', title: 'Owner' },
-      });
-      await tx.organizationUserRole.create({
-        data: { organizationId: id, organizationUserId: membership.id, roleId: ownerRoleId },
-      });
-      return { ...created, ownerEmail };
+    const existingOwner = await this.prisma.user.findUnique({
+      where: { email: ownerEmail },
+      select: { id: true },
     });
+    if (existingOwner) throw new ConflictException('That owner email is already registered');
+
+    const ownerId = randomUUID();
+    const passwordHash = await this.passwords.hash(input.ownerPassword);
+    await this.prisma.user.create({
+      data: {
+        id: ownerId,
+        name: input.ownerName,
+        email: ownerEmail,
+        passwordHash,
+        status: 'ACTIVE',
+        emailVerifiedAt: new Date(),
+      },
+    });
+
+    let createdOrganization: { id: string; name: string; slug: string; status: string };
+    try {
+      createdOrganization = await withTenantTransaction(
+        this.prisma,
+        { organizationId: id, userId: ownerId },
+        async (tx) => {
+          const created = await tx.organization.create({
+            data: { id, name: input.name, slug, status: 'TRIAL' },
+          });
+          await tx.organizationSettings.create({
+            data: { organizationId: id, settingsJson: {} },
+          });
+          await tx.outlet.create({
+            data: { id: randomUUID(), organizationId: id, name: 'Main', code: 'MAIN', status: 'ACTIVE' },
+          });
+          const roleIds = await this.roles.seedSystemRoles(tx, id);
+          const ownerRoleId = roleIds.GYM_OWNER;
+          if (!ownerRoleId) throw new Error('Owner role was not seeded');
+          const membership = await tx.organizationUser.create({
+            data: { id: randomUUID(), organizationId: id, userId: ownerId, status: 'ACTIVE', title: 'Owner' },
+          });
+          await tx.organizationUserRole.create({
+            data: { organizationId: id, organizationUserId: membership.id, roleId: ownerRoleId },
+          });
+          return created;
+        },
+      );
+    } catch (error) {
+      await this.prisma.user.delete({ where: { id: ownerId } }).catch(() => undefined);
+      throw error;
+    }
+
+    const organization = { ...createdOrganization, ownerEmail };
     await this.audit.write({
       organizationId: id,
       actorType: 'PLATFORM',

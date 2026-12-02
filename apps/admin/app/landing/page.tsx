@@ -39,7 +39,7 @@ export default function LandingPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
-            <!-- HERO Card -->
+            {/* HERO Card */}
             <div className="bg-panel rounded-2xl p-6 hover:bg-slate-900 transition-colors">
               <div className="flex items-start gap-3">
                 <div className="w-12 h-12 rounded bg-accent/10 flex items-center justify-center">
@@ -58,7 +58,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <!-- PROBLEM Card -->
+            {/* PROBLEM Card */}
             <div className="bg-panel rounded-2xl p-6 hover:bg-slate-900 transition-colors">
               <div className="flex items-start gap-3">
                 <div className="w-12 h-12 rounded bg-accent/10 flex items-center justify-center">
@@ -77,7 +77,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <!-- ONE PLATFORM Card -->
+            {/* ONE PLATFORM Card */}
             <div className="bg-panel rounded-2xl p-6 hover:bg-slate-900 transition-colors">
               <div className="flex items-start gap-3">
                 <div className="w-12 h-12 rounded bg-accent/10 flex items-center justify-center">
@@ -97,7 +97,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <!-- CTA Section -->
+          {/* CTA Section */}
           <div className="mt-12 text-center">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to Run a Smarter Fitness Business?</h2>
             <p className="text-slate-400 mb-8 max-w-2xl mx-auto">
@@ -116,7 +116,7 @@ export default function LandingPage() {
             <div className="mt-6 text-sm text-slate-500">
               <span>Already have an account? </span>
               <a href="/super-admin/login" className="font-medium text-accent hover:underline">Login</a>
-            </span>
+            </div>
           </div>
         </div>
       </section>

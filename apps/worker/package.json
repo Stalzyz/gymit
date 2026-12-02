@@ -15,7 +15,7 @@
     "@gym-saas/types": "workspace:*",
     "@gym-saas/validation": "workspace:*",
     "bullmq": "^5.40.0",
-    "ioredis": "^5.4.2"
+    "ioredis": "^6.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",

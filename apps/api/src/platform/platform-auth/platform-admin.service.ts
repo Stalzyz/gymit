@@ -5,7 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import { withTenantTransaction } from '../database/tenant-transaction';
 import { AuditService } from '../audit/audit.service';
 import type { PlatformIdentity } from '../access-control/request.types';
-import type { UpdatePlatformOrganizationDto } from './platform.dto';
+import type { UpdatePlatformOrganizationDto, UpdatePlatformOwnerDto } from './platform.dto';
 import { slugify } from '../auth/auth.tokens';
 import { RolesService } from '../../modules/roles/roles.service';
 import { PasswordService } from '../auth/password.service';
@@ -155,6 +155,62 @@ export class PlatformAdminService {
       ...(requestId !== undefined ? { requestId } : {}),
     });
     return updated;
+  }
+
+  async updateOrganizationOwner(
+    id: string,
+    dto: UpdatePlatformOwnerDto,
+    identity: PlatformIdentity,
+    requestId?: string,
+  ): Promise<unknown> {
+    const organization = await this.platformPrisma.organization.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!organization) throw new NotFoundException('Organization not found');
+
+    const owner = await this.platformPrisma.organizationUser.findFirst({
+      where: {
+        organizationId: id,
+        status: 'ACTIVE',
+        roleAssignments: { some: { role: { name: 'Gym Owner' } } },
+      },
+      orderBy: { joinedAt: 'asc' },
+      select: { userId: true },
+    });
+    if (!owner) throw new NotFoundException('Gym Owner profile not found');
+
+    const ownerName = dto.ownerName.trim();
+    const ownerEmail = normalizeEmail(dto.ownerEmail);
+    const existingEmailOwner = await this.prisma.user.findUnique({
+      where: { email: ownerEmail },
+      select: { id: true },
+    });
+    if (existingEmailOwner && existingEmailOwner.id !== owner.userId) {
+      throw new ConflictException('That owner email is already registered');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: owner.userId },
+      data: { name: ownerName, email: ownerEmail },
+      select: { id: true, name: true, email: true },
+    });
+    await this.audit.write({
+      organizationId: id,
+      actorType: 'PLATFORM',
+      actorId: identity.platformUserId,
+      action: 'platform.organization.owner.updated',
+      targetType: 'user',
+      targetId: updated.id,
+      reason: 'Gym Owner profile updated from platform console',
+      ...(requestId !== undefined ? { requestId } : {}),
+    });
+    return {
+      organizationId: id,
+      userId: updated.id,
+      ownerName: updated.name,
+      ownerEmail: updated.email,
+    };
   }
 
   async suspendOrganization(

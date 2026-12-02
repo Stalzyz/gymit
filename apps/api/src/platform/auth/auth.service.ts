@@ -668,7 +668,7 @@ export class AuthService {
     };
   }
 
-  /** Optional owner/staff MFA enrollment. Platform Super Admin MFA is mandatory and separate. */
+  /** Optional owner/staff MFA enrollment. Platform MFA enrollment is separate and optional. */
   async setupMfa(userId: string): Promise<{ secret: string; uri: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

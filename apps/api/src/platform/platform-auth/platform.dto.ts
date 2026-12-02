@@ -28,6 +28,11 @@ export class UpdatePlatformOrganizationDto {
   @IsOptional() @IsString() @Matches(/^#[0-9A-Fa-f]{6}$/) textColor?: string;
 }
 
+export class UpdatePlatformOwnerDto {
+  @IsString() @Length(2, 120) ownerName!: string;
+  @IsEmail() ownerEmail!: string;
+}
+
 export class CreatePlatformOrganizationDto {
   @IsString() @Length(2, 160) name!: string;
   @IsString() @Length(2, 120) ownerName!: string;

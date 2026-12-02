@@ -78,7 +78,7 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
     admin = await createPlatformActor('SUPER_ADMIN');
     support = await createPlatformActor('SUPPORT');
 
-    // Super Admin MFA is mandatory for every guarded route; setup/enable are exempt.
+    // MFA is optional for Super Admins; this harness enables it without gating login.
     const setup = await http()
       .post('/api/v1/super-admin/mfa/setup')
       .set('Origin', harness.origin)
@@ -247,6 +247,54 @@ describe('Phase 8 SaaS billing, platform admin and MFA (real Postgres + Redis)',
       .set('Cookie', platformCookie(support.cookie));
     expect(supportWrite.status).toBe(403);
     expect(errorCode(supportWrite)).toBe('PERMISSION_DENIED');
+  });
+
+  it('creates a Gym Owner profile and allows audited edits afterward', async () => {
+    const suffix = randomUUID().slice(0, 8);
+    const ownerEmail = `owner-${suffix}@example.invalid`;
+    const created = await http()
+      .post('/api/v1/super-admin/organizations')
+      .set('Origin', harness.origin)
+      .set('Cookie', platformCookie(admin.cookie))
+      .send({
+        name: `Owner Edit Gym ${suffix}`,
+        ownerName: 'Original Owner',
+        ownerEmail,
+        ownerPassword: PLATFORM_PASSWORD,
+      });
+    expect(created.status).toBe(201);
+    const organizationId = bodyData<{ id: string }>(created).id;
+
+    const membership = await harness.owner.organizationUser.findFirst({
+      where: { organizationId, status: 'ACTIVE' },
+      include: { roleAssignments: { include: { role: true } } },
+    });
+    expect(membership?.roleAssignments.some((item) => item.role.name === 'Gym Owner')).toBe(true);
+
+    const updatedEmail = `owner-updated-${suffix}@example.invalid`;
+    const updated = await http()
+      .patch(`/api/v1/super-admin/organizations/${organizationId}/owner`)
+      .set('Origin', harness.origin)
+      .set('Cookie', platformCookie(admin.cookie))
+      .send({ ownerName: 'Updated Owner', ownerEmail: updatedEmail });
+    expect(updated.status).toBe(200);
+    expect(bodyData<{ ownerName: string; ownerEmail: string }>(updated)).toMatchObject({
+      ownerName: 'Updated Owner',
+      ownerEmail: updatedEmail,
+    });
+
+    const ownerUser = await harness.owner.user.findUnique({ where: { id: membership!.userId } });
+    expect(ownerUser).toMatchObject({ name: 'Updated Owner', email: updatedEmail });
+    const audit = await harness.owner.auditLog.findFirst({
+      where: {
+        organizationId,
+        action: 'platform.organization.owner.updated',
+        targetId: membership!.userId,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(audit?.actorType).toBe('PLATFORM');
+    expect(audit?.reason).toBe('Gym Owner profile updated from platform console');
   });
 
   it('creates plans, coupons and subscriptions with audited lifecycle transitions', async () => {

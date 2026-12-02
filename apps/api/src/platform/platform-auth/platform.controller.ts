@@ -37,6 +37,7 @@ import {
   PlatformLoginDto,
   PlatformReasonDto,
   UpdatePlatformOrganizationDto,
+  UpdatePlatformOwnerDto,
 } from './platform.dto';
 
 @Controller('super-admin')
@@ -174,6 +175,16 @@ export class PlatformController {
   @RequirePlatformPermissions('platform.audit.read')
   auditLogs(@Query() query: AuditQueryDto): Promise<unknown[]> {
     return this.admin.listAuditLogs(query.organizationId);
+  }
+
+  @Patch('organizations/:id/owner')
+  @RequirePlatformPermissions('platform.organizations.write')
+  updateOrganizationOwner(
+    @Req() request: Request,
+    @Param('id') id: string,
+    @Body() dto: UpdatePlatformOwnerDto,
+  ): Promise<unknown> {
+    return this.admin.updateOrganizationOwner(id, dto, requirePlatformUser(request), request.requestId);
   }
 
   @Patch('organizations/:id/suspend')

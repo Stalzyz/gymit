@@ -303,7 +303,7 @@ model User {
   whatsappVerifiedAt DateTime?  @db.Timestamptz(6)
   /// Google subject claim; set only after an authorization-code exchange.
   googleSubject      String?    @unique @db.VarChar(254)
-  /// Optional owner/staff MFA. Platform Super Admins have a separate mandatory flow.
+  /// Optional owner/staff MFA. Platform administrators have a separate optional flow.
   mfaEnabled         Boolean    @default(false)
   mfaSecretEncrypted String?    @db.Text
   lastLoginAt        DateTime?  @db.Timestamptz(6)

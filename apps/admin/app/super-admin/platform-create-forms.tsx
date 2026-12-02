@@ -15,17 +15,41 @@ export function OrganizationCreateForm() {
   const [form, setForm] = useState({ name: '', ownerName: '', ownerEmail: '', ownerPassword: '' });
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [createdOwner, setCreatedOwner] = useState<{ organizationId: string; ownerName: string; ownerEmail: string } | null>(null);
+  const [ownerEdit, setOwnerEdit] = useState({ ownerName: '', ownerEmail: '' });
+  const [ownerMessage, setOwnerMessage] = useState('');
+  const [ownerBusy, setOwnerBusy] = useState(false);
+
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setMessage('');
     try {
-      await api.platform.createOrganization(form);
+      const created = await api.platform.createOrganization(form);
+      const createdOrganization = { organizationId: created.id, ownerName: form.ownerName.trim(), ownerEmail: form.ownerEmail.trim() };
       setForm({ name: '', ownerName: '', ownerEmail: '', ownerPassword: '' });
+      setCreatedOwner(createdOrganization);
+      setOwnerEdit({ ownerName: createdOrganization.ownerName, ownerEmail: createdOrganization.ownerEmail });
+      setOwnerMessage('');
       setMessage('Organization and Gym Owner account created successfully.');
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Unable to create organization.');
     } finally { setBusy(false); }
   }
+
+  async function saveOwner(event: FormEvent) {
+    event.preventDefault();
+    if (!createdOwner) return;
+    setOwnerBusy(true); setOwnerMessage('');
+    try {
+      const updated = await api.platform.updateOrganizationOwner(createdOwner.organizationId, ownerEdit);
+      setCreatedOwner({ organizationId: updated.organizationId, ownerName: updated.ownerName, ownerEmail: updated.ownerEmail });
+      setOwnerEdit({ ownerName: updated.ownerName, ownerEmail: updated.ownerEmail });
+      setOwnerMessage('Gym Owner profile saved.');
+    } catch (cause) {
+      setOwnerMessage(cause instanceof Error ? cause.message : 'Unable to update Gym Owner profile.');
+    } finally { setOwnerBusy(false); }
+  }
   return (
+    <>
     <form onSubmit={submit} className="mt-5 rounded-xl border border-accent/30 bg-accent/5 p-4">
       <h3 className="font-medium">Add organization</h3>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -47,6 +71,27 @@ export function OrganizationCreateForm() {
       </button>
       <Feedback message={message} />
     </form>
+    {createdOwner ? (
+      <form onSubmit={saveOwner} className="mt-4 rounded-xl border border-white/10 bg-surface/40 p-4">
+        <h4 className="font-medium">Edit Gym Owner profile</h4>
+        <p className="mt-1 text-xs text-slate-400">
+          Update the owner’s name and email. Password changes continue through the secure recovery flow.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-slate-300">Owner name
+            <input className={input} required minLength={2} value={ownerEdit.ownerName} onChange={(e) => setOwnerEdit({ ...ownerEdit, ownerName: e.target.value })} />
+          </label>
+          <label className="text-sm text-slate-300">Owner email
+            <input className={input} required type="email" value={ownerEdit.ownerEmail} onChange={(e) => setOwnerEdit({ ...ownerEdit, ownerEmail: e.target.value })} />
+          </label>
+        </div>
+        <button disabled={ownerBusy} className="mt-4 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-surface disabled:opacity-60">
+          {ownerBusy ? 'Saving…' : 'Save owner profile'}
+        </button>
+        <Feedback message={ownerMessage} />
+      </form>
+    ) : null}
+    </>
   );
 }
 

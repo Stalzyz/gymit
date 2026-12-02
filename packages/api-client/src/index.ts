@@ -1283,8 +1283,13 @@ export const createApiClient = (options: ApiClientOptions) => {
           method: 'PATCH',
           body: JSON.stringify(input),
         }),
+      updateOrganizationOwner: (id: UUID, input: { ownerName: string; ownerEmail: string }) =>
+        data<{ organizationId: UUID; userId: UUID; ownerName: string; ownerEmail: string }>(
+          `/api/v1/super-admin/organizations/${id}/owner`,
+          { method: 'PATCH', body: JSON.stringify(input) },
+        ),
 
-      /** Phase 8 SaaS administration. Every route is guarded by platform permissions + MFA. */
+      /** Phase 8 SaaS administration. Every route is guarded by platform permissions. */
       billing: {
         organizations: (query: { search?: string; status?: string } = {}) =>
           data<OrganizationBillingSummary[]>(
